@@ -1,0 +1,10 @@
+rps_per_task,series,condition,num_tasks,status,avg_latency_ms,p95_latency_ms,p99_latency_ms,throughput_rps,n_requests,failure_reason
+2,SP,no_sharing_tpc,2,ok,501.824,590.763,621.862,3.882,427,
+2,SP,no_sharing_tpc,4,ok,839.66,952.415,983.316,8.164,898,
+2,SP,no_sharing_tpc,8,ok,2166.248,2719.21,3035.459,16.227,1785,
+2,Shared,sharing,2,ok,409.938,522.155,580.085,3.882,427,
+2,Shared,sharing,4,ok,536.798,753.25,930.713,8.164,898,
+2,Shared,sharing,8,ok,918.67,1355.816,1439.522,16.227,1785,
+2,FMVisor,fmvisor,2,ok,317.608,345.585,348.615,3.882,427,
+2,FMVisor,fmvisor,4,ok,351.886,394.743,401.79,8.164,898,
+2,FMVisor,fmvisor,8,ok,414.16,465.338,476.55,16.227,1785,

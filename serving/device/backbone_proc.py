@@ -87,6 +87,11 @@ def backbone_proc_main(
     import torch
     import torch.multiprocessing  # noqa: F401  (CUDA tensors through queues)
     os.environ["CUDA_DEVICE"] = device
+    # This process is a daemon, and daemons cannot have children. vLLM's V1
+    # engine puts its core in a spawned subprocess, so keep it in-process: the
+    # STFQ loop steps the engine through an in-process handle, and the TPC mask
+    # only applies in the process that builds the model.
+    os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
 
     from device.executors import make_executor
     from device.scheduler import RequestEnvelope, SABAPolicy, STFQPolicy, TenantQueues

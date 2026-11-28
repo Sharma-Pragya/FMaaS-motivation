@@ -541,7 +541,9 @@ class VLLMRuntime(BaseRuntime):
         stream = self._cuda_stream
 
         @contextmanager
-        def masked_graph_capture():
+        def masked_graph_capture(device=None):
+            # vLLM 0.10+ passes device as a positional arg; we ignore it and
+            # use the pinned TPC-masked stream instead.
             context = GraphCaptureContext(stream)
             with get_tp_group().graph_capture(context), \
                     get_pp_group().graph_capture(context):

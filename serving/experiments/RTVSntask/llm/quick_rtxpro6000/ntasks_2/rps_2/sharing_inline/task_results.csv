@@ -1,0 +1,3 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
+qwenA,sharing_inline,226,2.0545,412.658,405.722,537.367,575.291,405.326,405.326,0.0,0.079,6.758,0.0,7.332
+qwenB,sharing_inline,201,1.8273,408.912,407.721,514.964,541.252,401.15,401.15,0.0,0.085,7.141,0.0,7.763

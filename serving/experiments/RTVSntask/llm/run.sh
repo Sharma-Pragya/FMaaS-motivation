@@ -100,7 +100,7 @@ set -euo pipefail
 SERVING_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$SERVING_DIR"
 
-CONDA_ENV="${CONDA_ENV:-fmtk}"
+CONDA_ENV="${CONDA_ENV:-fmtk-bw}"
 FMTK_DIR="${FMTK_DIR:-../../FMTK}"
 FMAAS_DIR="${FMAAS_DIR:-..}"
 
