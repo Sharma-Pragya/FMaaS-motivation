@@ -134,7 +134,9 @@ def task_proc_main(
     # LLM tasks (model_category "llm"): no decoder head. The prompt is
     # tokenized here (chat template + encode, as the engine would) into x[j],
     # its length into mask[j]; the generated ids in feat[j] are decoded here.
-    llm = {"tok": None, "max_len": 0}
+    # VLM tasks ("vlm"): the same, plus the image, which goes into x[j]; the
+    # ids then follow their length in mask[j] (executors.VLLMExecutor).
+    llm = {"tok": None, "max_len": 0, "proc": None}
     lock = threading.Lock()          # pool state, free, overflow, rid_of
     stage_lock = threading.Lock()    # one stager at a time: pinned buffers, copy stream, FIFO
     stop = threading.Event()
@@ -172,6 +174,18 @@ def task_proc_main(
                 tok.pad_token = tok.eos_token
             llm["tok"], llm["max_len"] = tok, int(spec["max_prompt_len"])
             print(f"[TaskProc:{task}] LLM task: tokenizer={spec['tokenizer']} "
+                  f"max_prompt_len={llm['max_len']} adapter={spec.get('path')}")
+            return 0.0
+        if spec.get("model_category") == "vlm":
+            # The backbone's processor, from the same cache: its chat template
+            # emits the image placeholder block (qwen2_vl_vllm.prompt_text).
+            from transformers import AutoProcessor
+            proc = AutoProcessor.from_pretrained(spec["tokenizer"],
+                                                 cache_dir=spec.get("tokenizer_cache_dir"),
+                                                 trust_remote_code=True)
+            llm["proc"], llm["tok"] = proc, proc.tokenizer
+            llm["max_len"] = int(spec["max_prompt_len"])
+            print(f"[TaskProc:{task}] VLM task: processor={spec['tokenizer']} "
                   f"max_prompt_len={llm['max_len']} adapter={spec.get('path')}")
             return 0.0
         from fmtk.pipeline import Pipeline
@@ -240,9 +254,35 @@ def task_proc_main(
         x[0, :len(ids)] = ids
         return x, np.array([[len(ids)]], dtype=np.int32)
 
+    def vlm_encode(question: str, image: np.ndarray):
+        """(image, question) -> (x [1, *image.shape], the image; m [1, max_len + 1]
+        int32 = [n, id_0, ..., id_{n-1}, 0...]), or None if the prompt does not
+        fit. Same tokenization as Qwen2VLVLLMModel.prompt_token_ids (FMTK)."""
+        messages = [{"role": "user", "content": [
+            {"type": "image"}, {"type": "text", "text": question}]}]
+        text = llm["proc"].apply_chat_template(messages, tokenize=False,
+                                               add_generation_prompt=True)
+        ids = llm["tok"].encode(text)
+        if not 0 < len(ids) <= llm["max_len"]:
+            return None
+        m = np.zeros((1, llm["max_len"] + 1), dtype=np.int32)
+        m[0, 0] = len(ids)
+        m[0, 1:1 + len(ids)] = ids
+        return image.reshape((1, *image.shape)), m
+
     def submit(msg: TaskInferMsg) -> None:
         """Intake: validate, queue on the CPU, ask for the pool once, pump."""
-        if llm["tok"] is not None:
+        if llm["proc"] is not None:
+            if not msg.x_bytes:
+                fail(msg.req_id, "vlm_request_missing_image")
+                return
+            image = np.frombuffer(msg.x_bytes, dtype=msg.x_dtype).reshape(msg.x_shape)
+            enc = vlm_encode(msg.question, image)
+            if enc is None:
+                fail(msg.req_id, f"prompt_too_long (max {llm['max_len']} tokens)")
+                return
+            x, m = enc
+        elif llm["tok"] is not None:
             enc = llm_encode(msg.question)
             if enc is None:
                 fail(msg.req_id, f"prompt_too_long (max {llm['max_len']} tokens)")

@@ -33,7 +33,8 @@ _LOST_AFTER_STEPS = 200
 class LLMStepLoop:
 
     def __init__(self, runtime, policy, queues, max_running: int, queue_k: int,
-                 prompt_of, on_done, on_error, name: str = "LLMStepLoop"):
+                 prompt_of, on_done, on_error, name: str = "LLMStepLoop",
+                 image_of=None):
         """
         runtime    VLLMRuntime loaded with engine="step" (llm_add, llm_step, ...)
         policy     a scheduler.py policy; on_decode(task, n) is called if it has one
@@ -41,7 +42,9 @@ class LLMStepLoop:
         prompt_of  env -> prompt token ids (list of int)
         on_done    (env, token_ids, admit_ns, end_ns) for a finished request
         on_error   (envs, why) for requests that failed
+        image_of   env -> the request's image (VLM backbones), or None
         """
+        self.image_of = image_of
         self.runtime = runtime
         self.policy = policy
         self.queues = queues
@@ -79,7 +82,10 @@ class LLMStepLoop:
                 self._next_id += 1
                 try:
                     ids = self.prompt_of(env)
-                    self.runtime.llm_add(rid, ids, env.task)
+                    if self.image_of is not None:
+                        self.runtime.llm_add(rid, ids, env.task, image=self.image_of(env))
+                    else:
+                        self.runtime.llm_add(rid, ids, env.task)
                 except Exception as exc:
                     self.on_error([env], f"admit_error: {str(exc)[:200]}")
                     continue

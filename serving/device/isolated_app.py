@@ -214,6 +214,25 @@ class IsolatedRuntimeApplication:
                 enqueued_at=time.time(),
             ))
             return future
+        if self._model_category == "vlm":
+            # The task process tokenizes the question and puts the image in
+            # its slot (executors.VLLMExecutor slot layout).
+            image = (_decode_tensor_to_numpy(request.x)
+                     if request.HasField("x") and request.x.shape else None)
+            if image is None:
+                with self._futures_lock:
+                    self._futures.pop(rid, None)
+                future.set_exception(RuntimeError("vlm_request_missing_image"))
+                return future
+            self._req_qs[lane].put(TaskInferMsg(
+                req_id=rid,
+                x_bytes=image.tobytes(),
+                x_shape=image.shape,
+                x_dtype=str(image.dtype),
+                question=request.question if request.HasField("question") else "",
+                enqueued_at=time.time(),
+            ))
+            return future
 
         x_array = _decode_tensor_to_numpy(request.x)
         mask_array = (

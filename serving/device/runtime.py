@@ -778,7 +778,18 @@ class VLLMRuntime(BaseRuntime):
     def tokenizer_name(self) -> str:
         return self.pipeline.model_instance.tokenizer.name_or_path
 
+    def tokenizer_cache_dir(self):
+        """Where the backbone's tokenizer/processor is cached (None: the HF
+        default), so task processes load the same files."""
+        return getattr(self.pipeline.model_instance, "cache_dir", None)
+
+    @property
+    def is_vlm(self) -> bool:
+        return getattr(self.pipeline.model_instance, "model_category", "llm") == "vlm"
+
     def prompt_token_ids(self, prompt: str) -> list:
+        """LLM: the prompt. VLM: the question; the ids carry one image
+        placeholder, which vLLM expands when the request is added."""
         with self._tok_lock:
             return self.pipeline.model_instance.prompt_token_ids(prompt)
 
@@ -803,6 +814,19 @@ class VLLMRuntime(BaseRuntime):
         """A staged tensor (GPU -> CPU) or a list, as a list of ints."""
         return ids.tolist() if hasattr(ids, "tolist") else list(ids)
 
+    def _stage_in_image(self, image):
+        """VLM image (numpy) -> GPU on the copy stream, landed before
+        queueing: the same copy process mode makes into a slot's x[j]."""
+        import torch
+        # A copy: the gRPC payload's buffer is read-only (np.frombuffer).
+        t = torch.from_numpy(np.array(image, copy=True))
+        if self._copy_stream is None:
+            return t
+        with torch.cuda.stream(self._copy_stream):
+            t = t.to(self._loader.device, non_blocking=False)
+        self._copy_stream.synchronize()
+        return t
+
     def _stage_out(self, ids: list):
         """Generated ids -> GPU, synchronized (called in the step loop)."""
         if self._copy_stream is None:
@@ -812,12 +836,22 @@ class VLLMRuntime(BaseRuntime):
         torch.cuda.current_stream(self._loader.device).synchronize()
         return t
 
-    def llm_add(self, request_id: str, token_ids, task: str | None) -> None:
+    def llm_add(self, request_id: str, token_ids, task: str | None, image=None) -> None:
+        """Add one request. image (VLM): the request's image, a tensor on any
+        device; read back to the CPU and handed to vLLM as multi_modal_data,
+        whose processor expands the prompt's image placeholder."""
         from vllm.inputs import TokensPrompt
         model = self.pipeline.model_instance
         adapter_name = self._loader.adapters.get(task) if task and self._loader.adapters else None
+        prompt = TokensPrompt(prompt_token_ids=list(token_ids))
+        if image is not None:
+            if hasattr(image, "cpu"):
+                image = image.cpu()
+            prompt["multi_modal_data"] = model.multi_modal_data(image)
+        elif self.is_vlm:
+            raise RuntimeError("vlm_request_missing_image")
         self._llm_engine().add_request(
-            request_id, TokensPrompt(prompt_token_ids=list(token_ids)), self._step_sp,
+            request_id, prompt, self._step_sp,
             lora_request=model.lora_request(adapter_name))
 
     def llm_step(self) -> list:
@@ -880,7 +914,8 @@ class VLLMRuntime(BaseRuntime):
 
         loop = LLMStepLoop(self, policy, queues, max_running, queue_k,
                            prompt_of=lambda env: self._as_list(env.prompt_ids),
-                           on_done=on_done, on_error=on_error, name="VLLMStepLoop")
+                           on_done=on_done, on_error=on_error, name="VLLMStepLoop",
+                           image_of=lambda env: getattr(env, "image", None))
 
         def run():
             import torch
@@ -918,21 +953,28 @@ class VLLMRuntime(BaseRuntime):
                 w.stop()
             self._step = None
 
-    async def _infer_step(self, req_id: int, prompt: str, task: str | None) -> dict:
+    async def _infer_step(self, req_id: int, prompt: str, task: str | None,
+                          x=None) -> dict:
         import asyncio
         from device.scheduler import RequestEnvelope
         if self._step is None:
             raise RuntimeError("vllm_step_loop_not_running")
+        if self.is_vlm and x is None:
+            raise RuntimeError("vlm_request_missing_image")
         ids = await asyncio.to_thread(self.prompt_token_ids, prompt)
         n_prompt = len(ids)
         if self._copy_stream is not None:
             ids = await asyncio.to_thread(self._stage_in, ids)
+        # VLM: the image takes the path process mode's slot x[j] does (to the
+        # GPU on arrival, back to the CPU at admission, in llm_add).
+        image = (await asyncio.to_thread(self._stage_in_image, x)) if self.is_vlm else None
         aloop = asyncio.get_running_loop()
         fut = aloop.create_future()
         env = RequestEnvelope(req_id=req_id, task=task, x=None, mask=None, question=None,
                               enqueued_at=time.time(), future=(aloop, fut))
         env.prompt_ids = ids
         env.n_prompt = n_prompt
+        env.image = image
         self._step["inbox"].put(env)
         text, admit_ns, end_ns, dec_ns = await fut
         return {
@@ -959,9 +1001,7 @@ class VLLMRuntime(BaseRuntime):
         if self.pipeline is None:
             raise RuntimeError("vllm_model_not_loaded")
         if self.driver == "step":
-            if x is not None:
-                raise RuntimeError("vllm driver 'step' serves text LLMs only")
-            return await self._infer_step(req_id, prompt, task)
+            return await self._infer_step(req_id, prompt, task, x=x)
         adapter_name = None
         if task and self._loader.adapters:
             adapter_name = self._loader.adapters.get(task)

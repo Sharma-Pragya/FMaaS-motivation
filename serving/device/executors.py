@@ -70,15 +70,20 @@ class VLLMExecutor:
     """An LLM on vLLM's LLMEngine, stepped by device/llm_loop.py.
 
     Slot layout (task_proc.py writes x/mask, this process writes feat):
+      LLM ("llm"):
         x[j]     prompt token ids, int32, padded to llm_max_prompt_len
         mask[j]  [prompt length], int32
+      VLM ("vlm", e.g. Qwen2-VL):
+        x[j]     the request's image, as the client sent it (float32 CHW)
+        mask[j]  [prompt length, id_0, id_1, ...], int32, llm_max_prompt_len + 1
+                 wide (one image placeholder token; vLLM expands it)
+      both:
         feat[j]  [n_generated, id_0, id_1, ...], int32, max_new_tokens + 1 wide
     Every task's LoRA is registered on the engine at load (payload["decoders"],
     the same adapter specs shared mode loads), so the engine is built with
     LoRA enabled and max_loras sized for all of them.
     """
     kind = "continuous"
-    model_category = "llm"
 
     def __init__(self, config, cuda_stream=None):
         from device.runtime import VLLMRuntime
@@ -88,6 +93,14 @@ class VLLMExecutor:
     @property
     def loaded(self) -> bool:
         return self.runtime.pipeline is not None
+
+    @property
+    def model_category(self) -> str:
+        """"llm" or "vlm": decides the slot layout (above)."""
+        return "vlm" if self.loaded and self.runtime.is_vlm else "llm"
+
+    def tokenizer_cache_dir(self):
+        return self.runtime.tokenizer_cache_dir()
 
     def load(self, backbone: str, payload: dict) -> None:
         from device.server import EdgeRuntimeApplication

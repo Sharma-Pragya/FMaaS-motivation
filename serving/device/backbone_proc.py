@@ -250,7 +250,13 @@ def backbone_proc_main(
                                   question=None, enqueued_at=enqueued_at, future=None)
             if len(msg) > 3:
                 n_prompt = msg[3]
-                if not isinstance(n_prompt, int) or not 0 < n_prompt <= pool["x"].shape[1]:
+                # Prompt capacity of a slot (executors.VLLMExecutor layout):
+                # LLM ids fill x[j]; VLM ids follow the length in mask[j].
+                if executor.model_category == "vlm":
+                    cap = pool["mask"].shape[1] - 1 if pool["mask"] is not None else 0
+                else:
+                    cap = pool["x"].shape[1]
+                if not isinstance(n_prompt, int) or not 0 < n_prompt <= cap:
                     raise ValueError(f"bad prompt length {n_prompt!r}")
                 env.n_prompt = n_prompt
             tenant_queues.push(env)
@@ -366,6 +372,7 @@ def backbone_proc_main(
             # what task processes need to tokenize the same way the engine would
             reply["tokenizer"] = executor.tokenizer_name()
             reply["max_prompt_len"] = config.llm_max_prompt_len
+            reply["tokenizer_cache_dir"] = executor.tokenizer_cache_dir()
         ctrl_reply_q.put(reply)
 
     # -----------------------------------------------------------------------
@@ -436,9 +443,20 @@ def backbone_proc_main(
         from device.llm_loop import LLMStepLoop
         from device.server import EdgeRuntimeApplication
 
+        # The loop starts before the backbone is loaded, so the slot layout
+        # (executors.VLLMExecutor) is looked up per request, not here.
         def prompt_of(env):
             i, j = env.req_id
+            if executor.model_category == "vlm":
+                return pools[i]["mask"][j, 1:1 + env.n_prompt].tolist()
             return pools[i]["x"][j, :env.n_prompt].tolist()
+
+        def image_of(env):
+            # VLM: the image in x[j]; runtime.llm_add reads it to the CPU.
+            if executor.model_category != "vlm":
+                return None
+            i, j = env.req_id
+            return pools[i]["x"][j]
 
         def on_done(env, ids, admit_ns, end_ns):
             i, j = env.req_id
@@ -459,7 +477,8 @@ def backbone_proc_main(
         llm = LLMStepLoop(executor.runtime, policy, tenant_queues,
                           max_running=EdgeRuntimeApplication._llm_max_running(config),
                           queue_k=config.llm_queue_k, prompt_of=prompt_of,
-                          on_done=on_done, on_error=on_error, name="BackboneProc:LLM")
+                          on_done=on_done, on_error=on_error, name="BackboneProc:LLM",
+                          image_of=image_of)
         # A dropped lane's in-flight requests leave the engine (KV freed).
         drop_hooks.append(lambda i: llm.abort_where(lambda env: env.req_id[0] == i))
 
