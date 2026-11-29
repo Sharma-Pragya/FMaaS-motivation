@@ -87,10 +87,14 @@ def backbone_proc_main(
     import torch
     import torch.multiprocessing  # noqa: F401  (CUDA tensors through queues)
     os.environ["CUDA_DEVICE"] = device
-    # This process is a daemon, and daemons cannot have children. vLLM's V1
-    # engine puts its core in a spawned subprocess, so keep it in-process: the
-    # STFQ loop steps the engine through an in-process handle, and the TPC mask
-    # only applies in the process that builds the model.
+    # The engine generation is chosen once, by device/main.py (--vllm-engine,
+    # --vllm-v1-mp), and inherited from the server process, so both isolation
+    # modes run the same engine (V1 adds CUDA graphs, inductor and prefix
+    # caching; mixing V0 and V1 made the arms incomparable). The defaults here
+    # only apply if this process is started some other way. With V1's
+    # EngineCore in its own process this process is not a daemon
+    # (start_backbone_process): daemons cannot have children.
+    os.environ.setdefault("VLLM_USE_V1", "0")
     os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")
 
     from device.executors import make_executor
@@ -532,11 +536,17 @@ def backbone_proc_main(
 
 def start_backbone_process(ctx, config, device: str, sched_qs: list, done_qs: list,
                            dyings: list, ctrl_q, ctrl_reply_q, run_stop, stats_arr=None):
+    # vLLM V1 with its EngineCore in a separate process starts that process
+    # from here, and a daemon may not have children. Not a daemon then;
+    # IsolatedApp.stop() still joins it and kills it if it hangs.
+    spawns_engine_core = (getattr(config, "runtime_type", None) == "vllm"
+                          and getattr(config, "vllm_engine", "v0") == "v1"
+                          and getattr(config, "vllm_v1_mp", True))
     p = ctx.Process(
         target=backbone_proc_main,
         args=(config, device, sched_qs, done_qs, dyings, ctrl_q, ctrl_reply_q, run_stop,
               stats_arr),
-        daemon=True,
+        daemon=not spawns_engine_core,
         name="backbone_proc",
     )
     p.start()

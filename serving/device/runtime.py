@@ -1,4 +1,5 @@
 import inspect
+import os
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -463,6 +464,11 @@ class PyTorchRuntime(BaseRuntime):
 # vLLM runtime (LLM backbones, continuous batching via AsyncLLMEngine)
 # ---------------------------------------------------------------------------
 
+def _vllm_v1_requested() -> bool:
+    """device/main.py sets VLLM_USE_V1 explicitly from --vllm-engine."""
+    return os.environ.get("VLLM_USE_V1") == "1"
+
+
 class VLLMRuntime(BaseRuntime):
     """Uses ModelLoader + Pipeline for lifecycle (load, swap, metrics) and
     delegates inference to pipeline.model_instance.async_forward() for true
@@ -518,6 +524,37 @@ class VLLMRuntime(BaseRuntime):
         if getattr(model, "_engine", None) is not None:
             return model._engine
         return model._async_engine.engine
+
+    # -- vLLM V1 (device/main.py --vllm-engine v1) ------------------------------
+
+    def _is_v1_engine(self) -> bool:
+        return type(self._llm_engine()).__module__.startswith("vllm.v1.")
+
+    def _check_engine_generation(self, v1_requested: bool) -> None:
+        """The engine that was built is the one asked for. vLLM can fall back
+        from V1 to V0 on its own; a silent fallback is how the arms ended up on
+        different engines before, so it is an error here."""
+        got = "v1" if self._is_v1_engine() else "v0"
+        want = "v1" if v1_requested else "v0"
+        print(f"[VLLMRuntime] engine={got} ({type(self._llm_engine()).__module__})")
+        if got != want:
+            raise RuntimeError(f"vLLM built a {got} engine but {want} was requested")
+
+    def _v1_rpc(self, method: str):
+        """Call a device/vllm_v1_ext.FMaaSWorkerExtension method in the
+        engine's (single) worker."""
+        return self._llm_engine().collective_rpc(method)[0]
+
+    def _check_v1_tpc_pin(self) -> None:
+        """V1 + TPC: the worker has to report that its execute_model and graph
+        capture ran on the masked stream; otherwise refuse to serve unpinned."""
+        st = self._v1_rpc("fmaas_tpc_status")
+        print(f"[TPC] V1 worker status: {st}")
+        if not (st.get("requested") and st.get("patched") and st.get("stream_made")):
+            raise RuntimeError(f"V1 TPC pin did not take in the worker: {st}")
+        if not st.get("graph_captures"):
+            # enforce_eager: no graphs to pin, eager path is still covered.
+            print("[TPC] V1 worker: no CUDA graph capture ran (eager mode?)")
 
     def _mask_graph_capture(self) -> None:
         """Capture CUDA graphs on the TPC-masked stream.
@@ -586,6 +623,8 @@ class VLLMRuntime(BaseRuntime):
         Path: async_engine → engine → model_executor → driver_worker → model_runner.model_memory_usage
         Returns bytes, or 0 if the path doesn't exist (vLLM version mismatch)."""
         try:
+            if self._is_v1_engine():
+                return int(self._v1_rpc("fmaas_weights_bytes"))
             engine = self._llm_engine()
             return int(engine.model_executor.driver_worker.model_runner.model_memory_usage)
         except Exception:
@@ -601,6 +640,8 @@ class VLLMRuntime(BaseRuntime):
         whose internals have moved.
         """
         try:
+            if self._is_v1_engine():
+                return int(self._v1_rpc("fmaas_kv_cache_bytes"))
             # Imported lazily: runtime.py is imported by torch-only callers too.
             from vllm.worker.cache_engine import CacheEngine
 
@@ -620,7 +661,11 @@ class VLLMRuntime(BaseRuntime):
 
     @property
     def kv_cache_bytes(self) -> int:
-        return self._read_vllm_kv_cache_bytes()
+        # Read once, at load: on V1 it is an RPC to the engine's worker, and
+        # the step-loop thread owns the engine's sockets once serving starts.
+        if getattr(self, "_kv_cache_bytes", None) is None:
+            self._kv_cache_bytes = self._read_vllm_kv_cache_bytes()
+        return self._kv_cache_bytes
 
     def load(self, backbone: str, decoders: list, device: str = None,
              model_config: dict | None = None) -> Logger:
@@ -647,8 +692,11 @@ class VLLMRuntime(BaseRuntime):
             model_config = mc
         # TPC isolation hooks. vLLM launches kernels from two sites and both
         # must be on the masked stream; this one has to precede engine
-        # construction, the other needs the built engine.
-        if self._cuda_stream is not None:
+        # construction, the other needs the built engine. V0 only: on V1 the
+        # model runs in vLLM's own worker, where device/vllm_v1_ext.py (passed
+        # as worker_extension_cls, server._vllm_model_config) applies the mask.
+        v1 = _vllm_v1_requested()
+        if self._cuda_stream is not None and not v1:
             self._mask_graph_capture()
         if self.driver == "step":
             model_config = dict(model_config or {}, engine="step")
@@ -670,10 +718,17 @@ class VLLMRuntime(BaseRuntime):
                 self._copy_stream = torch.cuda.Stream(device=self._loader.device)
                 print(f"[VLLMRuntime] staging=gpu: request tokens staged on "
                       f"{self._loader.device} (as process mode's slots)")
+        if self.driver == "step":
+            self._check_engine_generation(v1)
         if self._cuda_stream is not None:
-            self._mask_execute_model()
+            if v1:
+                self._check_v1_tpc_pin()
+            else:
+                self._mask_execute_model()
         self.backbone = backbone
         self.model_weights_bytes = self._read_vllm_weights_bytes()
+        self._kv_cache_bytes = None
+        _ = self.kv_cache_bytes
         return op_log
 
     def swap_backbone(self, backbone: str, decoders: list) -> Logger:

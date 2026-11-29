@@ -187,6 +187,15 @@ LLM_QUEUE_K="${LLM_QUEUE_K:-1}"
 FM_SLOTS="${FM_SLOTS:-64}"
 FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-10000}"
 FM_MAX_PROMPT_LEN="${FM_MAX_PROMPT_LEN:-256}"
+# vLLM engine, the same for every arm (device/main.py --vllm-engine).
+#   VLLM_ENGINE          v1   v0 = the old engine (vLLM 0.6.x has no usable V1)
+#   VLLM_V1_MP           1    V1 EngineCore in its own process, as vLLM ships
+#   VLLM_PREFIX_CACHING  off  default|on|off. Off because the client cycles 8
+#                             prompts per task, which a prefix cache makes
+#                             nearly free to prefill
+VLLM_ENGINE="${VLLM_ENGINE:-v1}"
+VLLM_V1_MP="${VLLM_V1_MP:-1}"
+VLLM_PREFIX_CACHING="${VLLM_PREFIX_CACHING:-off}"
 
 IFS=',' read -ra ALL_TASKS <<< "$TASKS_CSV"
 POOL_SIZE=${#ALL_TASKS[@]}
@@ -213,6 +222,7 @@ else
     echo "  SP condition   : $TPC_MODE over the whole GPU"
 fi
 echo "  vLLM driver    : step  (max_num_seqs=${MAX_NUM_SEQS:-256 default}, queue_k=$LLM_QUEUE_K)"
+echo "  vLLM engine    : $VLLM_ENGINE$([[ "$VLLM_ENGINE" == v1 ]] && echo " (EngineCore process=$VLLM_V1_MP)")  prefix_caching=$VLLM_PREFIX_CACHING  (every arm)"
 echo "  Arms           : BE/SP fifo inline | Shared fifo threaded | FMVisor stfq process (all gpu staging)"
 echo "  fmvisor        : slots/task=$FM_SLOTS backlog=$FM_BACKLOG_CAP max_prompt_len=$FM_MAX_PROMPT_LEN"
 echo "  Base port      : $DEVICE_PORT"
@@ -339,6 +349,18 @@ stop_devices() {
         done
         wait "$pid" 2>/dev/null || true
     done
+    # Whatever the server left behind in its process group (setsid in
+    # start_vllm_device): spawned backbone/task/EngineCore processes that
+    # would otherwise keep GPU memory.
+    for pid in "${DEVICE_PIDS[@]:-}"; do
+        [[ -n "$pid" ]] || continue
+        if pgrep -g "$pid" >/dev/null 2>&1; then
+            echo "[run.sh] Reaping leftover processes of group $pid" >&2
+            kill -TERM -- "-$pid" 2>/dev/null || true
+            sleep 3
+            kill -KILL -- "-$pid" 2>/dev/null || true
+        fi
+    done
     for port in "${ACTIVE_PORTS[@]:-}"; do
         pkill -f "device/main.py.*--port ${port}" 2>/dev/null || true
     done
@@ -423,7 +445,11 @@ start_vllm_device() {
     echo "[run.sh] Starting vLLM server port=$port gpu_mem=$gpu_mem sched=$sched worker=$worker_mode isolation=$isolation ${tpc_part:+tpc=[$tpc_part] }${visible:+on $visible}" >&2
 
     # shellcheck disable=SC2086
-    ${envs[@]+"${envs[@]}"} $PYTHON -u "$SERVING_DIR/device/main.py" \
+    # setsid: the server leads its own process group (pgid = its pid), so
+    # stop_devices can take down its children too — FMVisor's backbone and task
+    # processes and V1's EngineCore, whose command lines are
+    # "multiprocessing.spawn ..." and which a pkill on the port never matches.
+    setsid ${envs[@]+"${envs[@]}"} $PYTHON -u "$SERVING_DIR/device/main.py" \
         --port                   "$port"           \
         --runtime-type           vllm              \
         --cuda                   "$cuda"           \
@@ -432,6 +458,9 @@ start_vllm_device() {
         --max-model-len          "$MAX_MODEL_LEN"  \
         --max-new-tokens         "$MAX_NEW_TOKENS" \
         --vllm-driver            step              \
+        --vllm-engine            "$VLLM_ENGINE"    \
+        --vllm-v1-mp             "$VLLM_V1_MP"     \
+        --vllm-prefix-caching    "$VLLM_PREFIX_CACHING" \
         --llm-queue-k            "$LLM_QUEUE_K"    \
         --staging                gpu               \
         --worker-mode            "$worker_mode"    \
@@ -718,6 +747,9 @@ print(sm // 2)
   "max_model_len": ${MAX_MODEL_LEN},
   "max_new_tokens": ${MAX_NEW_TOKENS},
   "vllm_driver": "step",
+  "vllm_engine": "${VLLM_ENGINE}",
+  "vllm_v1_mp": ${VLLM_V1_MP},
+  "vllm_prefix_caching": "${VLLM_PREFIX_CACHING}",
   "max_num_seqs": "${MAX_NUM_SEQS:-default}",
   "llm_queue_k": ${LLM_QUEUE_K},
   "staging": "$([[ "$condition" == fmvisor ]] && echo gpu_slots || echo gpu)",

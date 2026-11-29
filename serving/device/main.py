@@ -16,7 +16,22 @@ _pre_parser = argparse.ArgumentParser(add_help=False)
 _pre_parser.add_argument("--cuda", type=str, default=None)
 _pre_parser.add_argument("--mps-thread-pct", type=int, default=None)
 _pre_parser.add_argument("--runtime-type", type=str, default="pytorch")
+_pre_parser.add_argument("--vllm-engine", type=str, default="v0")
+_pre_parser.add_argument("--vllm-v1-mp", type=int, default=1)
 _pre_args, _ = _pre_parser.parse_known_args()
+if _pre_args.runtime_type == "vllm":
+    # The vLLM engine generation, explicitly, before anything imports vllm
+    # (vllm.engine.llm_engine picks its LLMEngine class at import). Set here, in
+    # the server process, so process mode's backbone process inherits the same
+    # value and both isolation modes run one engine. Explicit matters on V1:
+    # with VLLM_USE_V1 unset, vLLM quietly falls back to V0 for an engine built
+    # off the main thread (vllm/engine/arg_utils.py, "Engine in background
+    # thread"), which is where shared mode builds it (server.py, load via
+    # asyncio.to_thread); with VLLM_USE_V1=1 it stays on V1.
+    os.environ["VLLM_USE_V1"] = "1" if _pre_args.vllm_engine == "v1" else "0"
+    os.environ["VLLM_ENABLE_V1_MULTIPROCESSING"] = "1" if _pre_args.vllm_v1_mp else "0"
+    print(f"[Device] vLLM engine={_pre_args.vllm_engine}"
+          + (f" multiprocessing={_pre_args.vllm_v1_mp}" if _pre_args.vllm_engine == "v1" else ""))
 if _pre_args.cuda:
     os.environ["CUDA_DEVICE"] = _pre_args.cuda
     # vLLM 0.6.x only selects its GPU via CUDA_VISIBLE_DEVICES, read once at
@@ -78,6 +93,9 @@ def main():
     parser.add_argument("--vllm-driver", choices=["step", "async"], default="step", help="vLLM: step = an LLMEngine stepped by device/llm_loop.py, which does admission and scheduling (both isolation modes); async = AsyncLLMEngine (shared mode only, the old path).")
     parser.add_argument("--llm-queue-k", type=int, default=1, help="Step driver: requests kept waiting inside vLLM beyond --max-num-seqs; the loop admits more only as these drain, so vLLM's FCFS never overrides the scheduler.")
     parser.add_argument("--llm-max-prompt-len", type=int, default=512, help="isolation_mode=process with vllm: prompt tokens a slot holds; longer prompts fail.")
+    parser.add_argument("--vllm-engine", choices=["v0", "v1"], default="v0", help="vLLM engine generation, the same in both isolation modes. v1 needs vLLM >= 0.8; TPC pinning on v1 goes through device/vllm_v1_ext.py.")
+    parser.add_argument("--vllm-v1-mp", type=int, choices=[0, 1], default=1, help="v1: 1 = EngineCore in its own process (vLLM's default), 0 = in-process.")
+    parser.add_argument("--vllm-prefix-caching", choices=["default", "on", "off"], default="default", help="vLLM automatic prefix caching. default = the engine's own (off on V0, on on V1).")
     parser.add_argument("--tpc-mode", choices=["none", "libsmctrl", "green"], default="none", help="TPC isolation: none, libsmctrl (driver<=528), or green (CUDA 12.4+).")
     parser.add_argument("--tpc-partition", type=int, nargs="+", default=None, help="TPC IDs to pin this server to (e.g. --tpc-partition 0 1 2 3).")
     parser.add_argument("--tpc-share", type=str, default=None, help="libsmctrl: 'i/k' pins this server to the i-th of k equal TPC ranges of the device it sees (e.g. one of k servers on a MIG slice). Overrides --tpc-partition.")
@@ -117,6 +135,9 @@ def main():
                 vllm_driver=args.vllm_driver,
                 llm_queue_k=args.llm_queue_k,
                 llm_max_prompt_len=args.llm_max_prompt_len,
+                vllm_engine=args.vllm_engine,
+                vllm_v1_mp=bool(args.vllm_v1_mp),
+                vllm_prefix_caching=args.vllm_prefix_caching,
                 tpc_mode=args.tpc_mode,
                 tpc_partition=args.tpc_partition,
                 tpc_share=args.tpc_share,

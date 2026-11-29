@@ -60,6 +60,11 @@ class RuntimeServerConfig:
     llm_queue_k: int = 1                 # step driver: requests kept waiting inside vLLM beyond
                                          # max_num_seqs (vLLM's FCFS never holds more than this)
     llm_max_prompt_len: int = 512        # process mode: prompt tokens per slot (longer prompts fail)
+    vllm_engine: str = "v0"              # "v0" | "v1": vLLM engine generation, same in every
+                                         # isolation mode (main.py sets VLLM_USE_V1 before import)
+    vllm_v1_mp: bool = True              # v1: EngineCore in its own process (vLLM's default)
+                                         # rather than in-process (VLLM_ENABLE_V1_MULTIPROCESSING)
+    vllm_prefix_caching: str = "default" # "default" (engine's own: off on V0, on on V1) | "on" | "off"
     tpc_mode: str = "none"               # "none" | "libsmctrl" | "green"
     tpc_partition: list = None           # list of TPC IDs to pin this server to
     tpc_share: str = None                # "i/k": the i-th of k equal TPC ranges of the
@@ -169,6 +174,16 @@ class EdgeRuntimeApplication:
             model_config["max_num_seqs"] = config.max_num_seqs
         if config.ignore_eos:
             model_config["ignore_eos"] = True
+        # Passed straight to vLLM's EngineArgs (fmtk qwen_vllm.py, engine_extra).
+        extra = {}
+        if config.vllm_engine == "v1":
+            # Our hook inside V1's model worker: TPC pinning and memory readers
+            # (device/vllm_v1_ext.py). Imported there by vLLM itself.
+            extra["worker_extension_cls"] = "device.vllm_v1_ext.FMaaSWorkerExtension"
+        if config.vllm_prefix_caching != "default":
+            extra["enable_prefix_caching"] = config.vllm_prefix_caching == "on"
+        if extra:
+            model_config["engine_extra"] = extra
         return model_config
 
     @staticmethod
@@ -282,6 +297,12 @@ class EdgeRuntimeApplication:
             )
             print(f"[TPC] libsmctrl: pinned stream to TPCs {config.tpc_partition} "
                   f"(total={total_tpcs})")
+            # vLLM V1 runs the model in its own worker (an EngineCore process
+            # by default), which this stream cannot reach: device/vllm_v1_ext.py
+            # re-creates the same mask there from these, inherited at spawn.
+            os.environ["FMAAS_TPC_DISABLE_MASK"] = format(disable_mask, "x")
+            os.environ["FMAAS_TPC_LIB"] = str(so_path.resolve())
+            os.environ["FMAAS_TPC_PARTITION"] = ",".join(map(str, config.tpc_partition))
             return stream
 
         elif config.tpc_mode == "green":
