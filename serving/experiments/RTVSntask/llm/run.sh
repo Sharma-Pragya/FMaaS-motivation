@@ -125,7 +125,11 @@ if [[ ! -d "$FMAAS_DIR" ]]; then
     echo "ERROR: FMAAS_DIR not found at: $FMAAS_DIR"; exit 1
 fi
 
-export PYTHONPATH="${FMTK_DIR}/src:${FMAAS_DIR}:${PYTHONPATH:-}"
+# SERVING_DIR first and by name, not left to the cwd entry: it carries
+# sitecustomize.py, which the interpreter must find at startup in the device
+# server *and* in the subprocesses vLLM spawns, so that a MIG slice UUID in
+# CUDA_VISIBLE_DEVICES survives (see sitecustomize.py).
+export PYTHONPATH="${SERVING_DIR}:${FMTK_DIR}/src:${FMAAS_DIR}:${PYTHONPATH:-}"
 
 if command -v conda &> /dev/null; then
     PYTHON="${PYTHON:-conda run --no-capture-output -n ${CONDA_ENV} python}"
@@ -159,6 +163,21 @@ if [[ "$SP_MODE" == auto ]]; then
     else
         SP_MODE=tpc
     fi
+fi
+# SP on MIG names each slice by UUID in CUDA_VISIBLE_DEVICES, which vLLM only
+# tolerates with sitecustomize.py loaded (it parses the value with int()).
+# Without it every server silently lands on MIG instance 0 and OOMs there, so
+# check once, here, rather than read 1-2 of N tasks as an SP measurement.
+if [[ "$SP_MODE" == mig ]]; then
+    if ! CUDA_VISIBLE_DEVICES=MIG-preflight FMAAS_MIG_COMPAT_QUIET=1 \
+            $PYTHON -c 'import sitecustomize as s; raise SystemExit(0 if getattr(s, "MIG_COMPAT_ACTIVE", False) else 1)' 2>/dev/null; then
+        echo "ERROR: SP_MODE=mig needs serving/sitecustomize.py on PYTHONPATH," >&2
+        echo "       which is what lets vLLM accept a MIG slice UUID in" >&2
+        echo "       CUDA_VISIBLE_DEVICES. PYTHONPATH=$PYTHONPATH" >&2
+        echo "       Use SP_MODE=tpc to partition the whole GPU by TPC instead." >&2
+        exit 1
+    fi
+    echo "[run.sh] MIG compat shim active (sitecustomize.py)" >&2
 fi
 MIG_PROFILE_HALF="${MIG_PROFILE_HALF:-2g.48gb}"
 MIG_PROFILE_QUARTER="${MIG_PROFILE_QUARTER:-1g.24gb}"
@@ -304,8 +323,13 @@ mig_off() {
     fi
 }
 
+# mig_uuids — one MIG device UUID per slice, in nvidia-smi -L order.
+# Read the parenthesised UUID field rather than pattern-matching its body:
+# drivers spell it either "MIG-<uuid>" or, older, "MIG-GPU-<uuid>/<gi>/<ci>",
+# and a hex-only character class truncates the latter to a bare "MIG-" for
+# every slice — which sends every server to the same slice.
 mig_uuids() {
-    nvidia-smi -L 2>/dev/null | grep -o 'MIG-[0-9a-fA-F-]*' | tr '\n' ' '
+    nvidia-smi -L 2>/dev/null | sed -n 's/.*(UUID: \(MIG-[^)]*\)).*/\1/p' | tr '\n' ' '
 }
 
 # sp_layout N — MIG slices for SP with N tasks (empty: whole GPU, no MIG).
@@ -593,6 +617,24 @@ run_condition() {
                     mig_on "$layout" || { record_failure "$out_dir" "$condition" "$ntasks" "$rps" "mig_setup" ""; return 1; }
                     read -ra uuids <<< "$(mig_uuids)"
                     nslices=${#uuids[@]}
+                    # Every slice must be a distinct UUID. A duplicate (or a
+                    # truncated parse) puts all N servers on one slice, where
+                    # it surfaces only as an out-of-memory error on the second
+                    # server -- which start_vllm_device does not see, because
+                    # the engine is built later, during deploy. The run then
+                    # measures one task under SP's name. Refuse instead.
+                    local want_slices nuniq
+                    want_slices=$(tr ',' '\n' <<< "$layout" | grep -c .)
+                    nuniq=$(printf '%s\n' "${uuids[@]}" | sort -u | grep -c .)
+                    if (( nslices != want_slices || nuniq != nslices )); then
+                        echo "[run.sh] ERROR: MIG slices not addressable: wanted" \
+                             "$want_slices, parsed $nslices ($nuniq distinct):" \
+                             "${uuids[*]}" >&2
+                        nvidia-smi -L >&2 || true
+                        record_failure "$out_dir" "$condition" "$ntasks" "$rps" \
+                            "mig_uuids" ""
+                        return 1
+                    fi
                     for ((s = 0; s < nslices; s++)); do
                         # tasks on slice s: i = s, s+nslices, s+2*nslices, ...
                         slice_k[s]=$(( (ntasks - s + nslices - 1) / nslices ))

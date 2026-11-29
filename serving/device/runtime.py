@@ -676,7 +676,25 @@ class VLLMRuntime(BaseRuntime):
         # Set CUDA_VISIBLE_DEVICES so vLLM uses the right physical GPU.
         # After this, the logical device within this process is always cuda:0.
         gpu_index = int(physical_device.split(':')[1]) if ':' in physical_device else 0
-        _os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu_index)
+        # Only if nobody else has: the launcher may have pinned this process to
+        # a specific device, and clobbering that selection sends every server
+        # to the same GPU. device/main.py already sets this from --cuda before
+        # torch is imported, so in the unpinned case the value already here is
+        # the one this line would have written.
+        #
+        # NB a MIG slice cannot be selected this way under vLLM 0.10. CUDA
+        # addresses MIG instances *only* by UUID (a numeric index resolves to
+        # instance 0 and nothing else), but vLLM does
+        # int(CUDA_VISIBLE_DEVICES.split(",")[i]) in
+        # platforms/interface.py:device_id_to_physical_device_id, so a UUID
+        # raises ValueError before the model is inspected. Supporting MIG
+        # needs that split both ways at once -- an int for the four
+        # pynvml.nvmlDeviceGetHandleByIndex sites in platforms/cuda.py, and the
+        # UUID for the CUDA_VISIBLE_DEVICES that v1/engine/utils.py rebuilds
+        # for the EngineCore subprocess. Until then SP uses TPC masking on the
+        # whole GPU (SP_MODE=tpc), not MIG.
+        if 'CUDA_VISIBLE_DEVICES' not in _os.environ:
+            _os.environ['CUDA_VISIBLE_DEVICES'] = str(gpu_index)
         # Use cuda:0 for the loader and logger — after CUDA_VISIBLE_DEVICES
         # remapping, cuda:1 is no longer a valid device in this process.
         self._loader.device = "cuda:0"

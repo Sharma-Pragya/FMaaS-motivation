@@ -117,8 +117,17 @@ async def deploy(device_url: str, backbone: str, tasks: List[str],
         print(f"[Deploy] {device_url}  backbone={backbone}  tasks={tasks}")
         t0 = time.time()
         resp = await client.control("load", payload, timeout_s=timeout_s)
-        print(f"[Deploy] {device_url}  status={resp['status']}  "
+        status = str(resp.get("status", ""))
+        print(f"[Deploy] {device_url}  status={status}  "
               f"({time.time() - t0:.1f}s)")
+        # The load is where the vLLM engine is actually built, and the server
+        # reports a failure in the status rather than as an RPC error (e.g.
+        # "error_Engine core initialization failed"). Unchecked, the run goes
+        # on against a server that answers vllm_model_not_loaded for every
+        # request, and the task disappears from task_results.csv instead of
+        # being reported -- so a partly-dead arm reads as a valid measurement.
+        if not status.startswith("loaded"):
+            raise RuntimeError(f"{device_url} did not load: status={status}")
     finally:
         await client.close()
 
