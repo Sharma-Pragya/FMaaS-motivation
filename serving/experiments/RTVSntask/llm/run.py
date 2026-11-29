@@ -133,6 +133,85 @@ async def deploy(device_url: str, backbone: str, tasks: List[str],
 
 
 # ---------------------------------------------------------------------------
+# Warmup burst
+# ---------------------------------------------------------------------------
+
+
+async def run_warmup_burst(
+    task_urls: Dict[str, str],
+    prompts: Dict[str, List[str]],
+    duration_s: float = 10.0,
+    req_timeout: float = 60.0,
+) -> Dict[str, "EdgeRuntimeClient"]:
+    """Send closed-loop requests for duration_s seconds to heat up the GPU.
+
+    As RTVSntask/vision/run.py does. Each task gets its own concurrent
+    closed-loop sender -- the next request fires as soon as the previous one
+    returns -- so every server (and TPC partition, or MIG slice) is kept busy.
+
+    Without this the measured open-loop phase starts against a cold engine:
+    GPU clocks are at idle and the allocator, the LoRA paths and the first
+    prefills are all unprimed. save_results() discards the first warmup_secs
+    of records afterwards, but that only hides the cold start from
+    task_results.csv -- it does not stop it skewing the early measurement, and
+    it does not hide it from latencies.csv at all. The cold start is also *not*
+    symmetric across arms: one shared engine admitting N LoRAs at once pays
+    more than N separate single-task servers, so leaving it in flatters the
+    isolated arms.
+
+    Returns the warm clients (keyed by URL) so run_open_loop can reuse the same
+    gRPC connections instead of paying cold-connection RPC cost on its first
+    requests.
+    """
+    unique_urls = list(set(task_urls.values()))
+    clients: Dict[str, EdgeRuntimeClient] = {}
+    for url in unique_urls:
+        c = EdgeRuntimeClient(url)
+        await c.wait_ready()
+        clients[url] = c
+    task_stub = {task: clients[url]._stub for task, url in task_urls.items()}
+
+    print(f"[Warmup] Closed-loop burst for {duration_s}s to heat up GPU ...")
+    t_end = time.time() + duration_s
+    total = 0
+    sent: Dict[str, int] = {t: 0 for t in task_urls}
+    last_err: Dict[str, str] = {}
+
+    async def _task_loop(task: str) -> None:
+        nonlocal total
+        pool = prompts[task]
+        req_id = 0
+        while time.time() < t_end:
+            proto = encode_infer_request(task=task, x=None,
+                                         question=pool[req_id % len(pool)])
+            proto.req_id = req_id
+            try:
+                await asyncio.wait_for(task_stub[task].Infer(proto),
+                                       timeout=req_timeout)
+                total += 1
+                sent[task] += 1
+            except Exception as exc:
+                # Keep only the latest error per task: enough to say why it
+                # never came up, without flooding stdout for 10s.
+                last_err[task] = f"{type(exc).__name__}: {exc}"
+            req_id += 1
+
+    await asyncio.gather(*[_task_loop(t) for t in task_urls])
+    print(f"[Warmup] Done ({total} requests sent): "
+          + ", ".join(f"{t}={n}" for t, n in sorted(sent.items())))
+
+    # A task that completed nothing at all in the whole burst is not slow, it
+    # is broken -- and the open-loop phase would then write a CSV that looks
+    # valid while silently missing that task. Refuse to start it.
+    dead = sorted(t for t, n in sent.items() if n == 0)
+    if dead:
+        detail = "; ".join(f"{t}: {last_err.get(t, 'no requests completed')}"
+                           for t in dead)
+        raise RuntimeError(f"warmup: task(s) served nothing -- {detail}")
+    return clients
+
+
+# ---------------------------------------------------------------------------
 # Open-loop sender
 # ---------------------------------------------------------------------------
 
@@ -144,10 +223,13 @@ async def run_open_loop(
     send_times: Dict[str, List[float]],
     prompts: Dict[str, List[str]],
     req_timeout: float = 120.0,
+    warm_clients: Optional[Dict[str, "EdgeRuntimeClient"]] = None,
 ) -> Dict[str, List[Record]]:
     unique_urls = list(set(task_urls.values()))
-    clients: Dict[str, EdgeRuntimeClient] = {}
+    clients: Dict[str, EdgeRuntimeClient] = dict(warm_clients or {})
     for url in unique_urls:
+        if url in clients:          # already warm, keep the open connection
+            continue
         c = EdgeRuntimeClient(url)
         await c.wait_ready()
         clients[url] = c
@@ -307,7 +389,11 @@ def main() -> int:
     parser.add_argument("--rps",           type=float, default=2.0,
                         help="Per-task arrival rate (Poisson).")
     parser.add_argument("--duration",      type=float, default=120.0)
-    parser.add_argument("--warmup-secs",   type=float, default=10.0)
+    parser.add_argument("--warmup-secs",   type=float, default=10.0,
+                        help="seconds of records discarded from task_results.csv")
+    parser.add_argument("--warmup-burst-secs", type=float, default=10.0,
+                        help="closed-loop GPU warmup before the open-loop run "
+                             "(0 disables); as vision's --warmup-burst-secs")
     parser.add_argument("--exp-dir",       required=True)
     parser.add_argument("--trace-file",    default=None,
                         help="Shared trace path (so all conditions see identical arrivals).")
@@ -404,9 +490,26 @@ def main() -> int:
     asyncio.run(asyncio.sleep(1))
 
     req_timeout = max(120.0, args.duration * 2)
-    print(f"\n[Run] Open-loop send for {args.duration}s ...")
-    records = asyncio.run(run_open_loop(task_urls, send_times, prompts,
-                                        req_timeout=req_timeout))
+
+    async def _warmup_then_run() -> Dict[str, List[Record]]:
+        # One event loop for both, so the warm gRPC connections stay usable.
+        warm_clients = None
+        if args.warmup_burst_secs > 0:
+            warm_clients = await run_warmup_burst(
+                task_urls=task_urls,
+                prompts=prompts,
+                duration_s=args.warmup_burst_secs,
+            )
+        print(f"\n[Run] Open-loop send for {args.duration}s ...")
+        return await run_open_loop(task_urls, send_times, prompts,
+                                   req_timeout=req_timeout,
+                                   warm_clients=warm_clients)
+
+    try:
+        records = asyncio.run(_warmup_then_run())
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
     save_results(records, out_dir, args.condition, args.duration, args.warmup_secs)
     for task, recs in records.items():

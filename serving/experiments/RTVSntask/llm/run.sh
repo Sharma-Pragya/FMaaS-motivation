@@ -79,6 +79,8 @@
 #   DEVICE_PORT           8000   (base port; servers use 8000, 8001, ...)
 #   DEVICE_STARTUP_WAIT   120    (vLLM cold load is slow, and slower with N servers)
 #   DEPLOY_TIMEOUT        1800   (gRPC deadline for the load control call)
+#   WARMUP_BURST_SECS     10     (closed-loop GPU warmup before each measured
+#                                 run, as vision; 0 = the old no-warmup behaviour)
 #   INCLUDE_TPC           1      (0 to skip no_sharing_tpc — it needs libsmctrl)
 #   TPC_MODE              libsmctrl
 #   SP_MODE               auto   mig if the GPU supports MIG, else tpc (see SP above)
@@ -183,6 +185,12 @@ MIG_PROFILE_HALF="${MIG_PROFILE_HALF:-2g.48gb}"
 MIG_PROFILE_QUARTER="${MIG_PROFILE_QUARTER:-1g.24gb}"
 MIG_WAIT="${MIG_WAIT:-120}"
 WARMUP_SECS="${WARMUP_SECS:-10}"
+# Closed-loop GPU warmup before each measured open-loop run, as
+# RTVSntask/vision/run.sh. WARMUP_SECS only discards early records afterwards;
+# this actually heats the GPU first, so the measurement does not start on idle
+# clocks and unprimed prefill/LoRA paths. 0 disables (pre-2025-11-29 behaviour,
+# which is how results_llm_rtxpro6000_qwen3b_v1 was collected).
+WARMUP_BURST_SECS="${WARMUP_BURST_SECS:-10}"
 # gRPC deadline for the "load" control call. The client default is 120s,
 # which a vLLM engine build over a networked filesystem blows straight past.
 DEPLOY_TIMEOUT="${DEPLOY_TIMEOUT:-1800}"
@@ -233,6 +241,7 @@ echo "  Duration/run   : ${PHASE_DURATION}s"
 echo "  GPU mem (full) : $GPU_MEM_UTIL  (no_sharing* divides by N)"
 echo "  max_new_tokens : $MAX_NEW_TOKENS"
 echo "  Deploy timeout : ${DEPLOY_TIMEOUT}s"
+echo "  Warmup burst   : ${WARMUP_BURST_SECS}s  (then ${WARMUP_SECS}s of records trimmed)"
 if [[ "$INCLUDE_TPC" != 1 ]]; then
     echo "  SP condition   : skipped"
 elif [[ "$SP_MODE" == mig ]]; then
@@ -592,6 +601,7 @@ run_condition() {
                 --rps         "$run_rps" \
                 --duration    "$PHASE_DURATION" \
                 --warmup-secs "$WARMUP_SECS" \
+                --warmup-burst-secs "$WARMUP_BURST_SECS" \
                 --exp-dir     "$out_dir" \
                 --trace-file  "$trace_file" \
                 --deploy-timeout "$DEPLOY_TIMEOUT" \
@@ -710,6 +720,7 @@ print(sm // 2)
                 --rps         "$run_rps" \
                 --duration    "$PHASE_DURATION" \
                 --warmup-secs "$WARMUP_SECS" \
+                --warmup-burst-secs "$WARMUP_BURST_SECS" \
                 --exp-dir     "$out_dir" \
                 --trace-file  "$trace_file" \
                 --deploy-timeout "$DEPLOY_TIMEOUT" \
@@ -735,6 +746,7 @@ print(sm // 2)
                 --rps         "$run_rps" \
                 --duration    "$PHASE_DURATION" \
                 --warmup-secs "$WARMUP_SECS" \
+                --warmup-burst-secs "$WARMUP_BURST_SECS" \
                 --exp-dir     "$out_dir" \
                 --trace-file  "$trace_file" \
                 --deploy-timeout "$DEPLOY_TIMEOUT" \
@@ -761,6 +773,7 @@ print(sm // 2)
                 --rps         "$run_rps" \
                 --duration    "$PHASE_DURATION" \
                 --warmup-secs "$WARMUP_SECS" \
+                --warmup-burst-secs "$WARMUP_BURST_SECS" \
                 --exp-dir     "$out_dir" \
                 --trace-file  "$trace_file" \
                 --deploy-timeout "$DEPLOY_TIMEOUT" \
