@@ -11,43 +11,46 @@
 # Conditions run per (ntasks, rps) pair:
 #   single_{task_i} for each i, then no_sharing, no_sharing_tpc, sharing, fmvisor
 #
-# Arms (every one stages inputs on the GPU, STAGING=gpu; the baselines run
-# their task heads inline, WORKER_MODE=inline, and FIFO, SHARED_SCHED=fifo):
-#   arm             servers        --isolation-mode  policy        worker mode
-#   single_<task>   1 (one task)   shared            fifo          inline
-#   no_sharing      N (BE)         shared            fifo          inline
-#   no_sharing_tpc  N, TPC-pinned  shared            fifo          inline
-#   no_sharing_mps  N, MPS         shared            fifo          inline
-#   sharing         1 (Shared)     shared            SHARED_SCHED  WORKER_MODE
-#   fmvisor         1              process           FM_SCHED      task processes
-# fmvisor: FM_SLOTS GPU slots per task (empty = the server's 2 x MAX_BATCH_SIZE),
-# then up to FM_BACKLOG_CAP waiting on the CPU (empty = the server's 10000).
+# Arms — each arm's flags are fixed in its case block in run_condition below.
+# Every arm stages inputs on the GPU (--staging gpu).
+#   arm             paper  servers        --isolation-mode  policy  worker mode
+#   single_<task>   ST     1 (one task)   shared            fifo    inline
+#   no_sharing      BE     N              shared            fifo    inline
+#   no_sharing_tpc  SP     N, TPC-pinned  shared            fifo    inline
+#   no_sharing_mps  -      N, MPS         shared            fifo    inline
+#   sharing         S-BE   1              shared            fifo    threaded (per-task head streams)
+#   sharing_inline  -      1              shared            fifo    inline (heads one after another, as
+#                                                                   Nexus; reference only, run it with
+#                                                                   CONDITIONS=sharing_inline)
+#   fmvisor         FMVisor 1             process           stfq    task processes
+# One task per server (ST/BE/SP) has no other task's head to overlap, so inline.
+#
+# Usage — only the backbone is needed; the rest has defaults:
+#   bash experiments/sharing_benefit/tpc/run.sh swinlarge
+#   bash experiments/sharing_benefit/tpc/run.sh momentlarge
+#   RPS_SWEEP=10 CONDITIONS=sharing bash experiments/sharing_benefit/tpc/run.sh swinlarge
+# TASK_SET follows from the backbone (moment*/papagei* -> tsfm, else vision).
+# Results go to experiments/sharing_benefit/tpc/<gpu>/results_<task_set>_<backbone>
+# (<gpu> from nvidia-smi: t4, a10, l4, l40s, ...) unless RESULTS_BASE is set.
+# Finished runs (latencies.csv present) are skipped, so rerunning resumes.
 #
 # Device servers are started on consecutive ports: DEVICE_PORT, DEVICE_PORT+1, ...
 #
 # Environment variables (all optional):
+#   BACKBONE           (or the first argument)  swinlarge, dinobase-patch, momentlarge, ...
+#   RPS_SWEEP          1,5,10,15,20
+#   NUM_TASKS_SWEEP    2
+#   PHASE_DURATION     600
+#   MAX_BATCH_SIZE     32
+#   CONDITIONS         (empty = all)  e.g. "sharing,fmvisor" runs only those
+#   RESULTS_BASE       (auto, see above)
+#   FM_SLOTS           (empty)    fmvisor slots per task (server default 2 x MAX_BATCH_SIZE)
+#   FM_BACKLOG_CAP     (empty)    fmvisor CPU backlog per task (server default 10000)
 #   CONDA_ENV          fmtk
-#   FMTK_DIR           ../../../FMTK
-#   FMAAS_DIR          ../..
 #   CUDA_DEVICE        cuda:0
-#   TASK_SET           tsfm  (or vision)
-#   BACKBONE           momentlarge  (tsfm) / dinobase-patch  (vision)
-#   NUM_TASKS_SWEEP    2          (comma-separated counts, e.g. "2,4,6,8,10")
-#   RPS_SWEEP          25         (comma-separated RPS values, e.g. "25" or "10,25,50")
-#   PHASE_DURATION     300
-#   DEVICE_PORT        8000       (base port; additional servers use 8001, 8002, ...)
-#   MAX_BATCH_SIZE     100
+#   DEVICE_PORT        8000
 #   TPC_MODE           libsmctrl (or green)
-#   STAGING            gpu        (every arm; host = inputs wait on the CPU)
-#   WORKER_MODE        inline     (sharing's task heads; threaded = per-task threads)
-#   SHARED_SCHED       fifo       (sharing's policy; stfq = Shared + BFQ)
-#   FM_SCHED           stfq       (fmvisor's policy)
-#   FM_SLOTS           (empty)    fmvisor slots per task
-#   FM_BACKLOG_CAP     (empty)    fmvisor CPU backlog per task
-#   CONDITIONS         (empty)    e.g. "sharing,fmvisor" runs only those
-#   RESULTS_BASE       experiments/sharing_benefit/tpc/results
-#   NYUDEPTH_PATH      ../../FMTK/dataset/nyu-depth-v2   (vision only)
-#   PASCALVOC_PATH     ../../FMTK/dataset/PASCAL-VOC      (vision only)
+#   FMTK_DIR, FMAAS_DIR, NYUDEPTH_PATH, PASCALVOC_PATH
 
 set -euo pipefail
 
@@ -102,23 +105,42 @@ fi
 # Experiment configuration
 # ---------------------------------------------------------------------------
 CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
-TASK_SET="${TASK_SET:-vision}"  # vision or tsfm
-RPS_SWEEP="${RPS_SWEEP:-15,20}"
-NUM_TASKS_SWEEP="${NUM_TASKS_SWEEP:-2}"   
+BACKBONE="${1:-${BACKBONE:-}}"
+if [[ -z "$BACKBONE" ]]; then
+    echo "Usage: bash experiments/sharing_benefit/tpc/run.sh <backbone>   (e.g. swinlarge, dinobase-patch, momentlarge)"
+    exit 1
+fi
+case "$BACKBONE" in
+    moment*|papagei*) TASK_SET="${TASK_SET:-tsfm}" ;;
+    *)                TASK_SET="${TASK_SET:-vision}" ;;
+esac
+RPS_SWEEP="${RPS_SWEEP:-1,5,10,15,20}"
+NUM_TASKS_SWEEP="${NUM_TASKS_SWEEP:-2}"
 PHASE_DURATION="${PHASE_DURATION:-600}"
 DEVICE_PORT="${DEVICE_PORT:-8000}"
 MAX_BATCH_SIZE="${MAX_BATCH_SIZE:-32}"
-RESULTS_BASE="${RESULTS_BASE:-experiments/sharing_benefit/tpc/t4/results_vision_swinlarge}"
+if [[ -z "${RESULTS_BASE:-}" ]]; then
+    # GPU tag from the device name: "Tesla T4" -> t4, "NVIDIA A10G" -> a10, "NVIDIA L40S" -> l40s
+    _gpu_idx="${CUDA_DEVICE##*:}"
+    _gpu_name=$(nvidia-smi -i "$_gpu_idx" --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)
+    case "$_gpu_name" in
+        *T4*)   GPU_TAG=t4 ;;
+        *A10*)  GPU_TAG=a10 ;;
+        *L40S*) GPU_TAG=l40s ;;
+        *L4*)   GPU_TAG=l4 ;;
+        *A2*)   GPU_TAG=a2 ;;
+        *)      GPU_TAG=$(echo "${_gpu_name:-gpu}" | awk '{print tolower($NF)}') ;;
+    esac
+    RESULTS_BASE="experiments/sharing_benefit/tpc/${GPU_TAG}/results_${TASK_SET}_${BACKBONE}"
+fi
 DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-5}"
 MAX_BATCH_WAIT_MS="${MAX_BATCH_WAIT_MS:-0}"
 TPC_MODE="${TPC_MODE:-libsmctrl}"
 WARMUP_BURST_SECS="${WARMUP_BURST_SECS:-15}"   # closed-loop GPU warmup before each open-loop run
-STAGING="${STAGING:-gpu}"    # host | gpu: where queued inputs wait in shared mode (gpu = copied on arrival, as fmvisor's slots)
-WORKER_MODE="${WORKER_MODE:-inline}"     # sharing: task heads inline (Nexus / Mainstream) | threaded
-SHARED_SCHED="${SHARED_SCHED:-fifo}"     # sharing's policy
-FM_SCHED="${FM_SCHED:-stfq}"             # fmvisor's policy
 FM_SLOTS="${FM_SLOTS:-}"                 # fmvisor: GPU slots per task (empty: server default)
 FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-}"     # fmvisor: CPU backlog per task (empty: server default)
+# Per-arm settings (scheduler, worker mode, isolation mode) are fixed in the
+# case blocks of run_condition; every arm stages inputs on the GPU.
 
 # Canonical ordered list of all tsfm tasks (NUM_TASKS_SWEEP selects the first N)
 ALL_TSFM_TASKS=(ecgclass gestureclass heartrate diasbp sysbp etth1fore weatherfore trafficfore eclfore exchangefore)
@@ -128,12 +150,10 @@ ALL_VISION_TASKS=(nyudepth vocseg)
 
 # Task-set-specific defaults
 if [[ "$TASK_SET" == "vision" ]]; then
-    BACKBONE="${BACKBONE:-swinlarge}"
     DECODER_DIR="${DECODER_DIR:-${FMTK_DIR}/models/vision/finetuned}"
     export NYUDEPTH_PATH="${NYUDEPTH_PATH:-../../FMTK/dataset/nyu-depth-v2}"
     export PASCALVOC_PATH="${PASCALVOC_PATH:-../../FMTK/dataset/PASCAL-VOC}"
 else
-    BACKBONE="${BACKBONE:-momentlarge}"
     DECODER_DIR="${DECODER_DIR:-${FMTK_DIR}/models/tsfm/finetuned}"
 fi
 
@@ -152,9 +172,10 @@ echo "  RPS sweep      : $RPS_SWEEP"
 echo "  Duration/run   : ${PHASE_DURATION}s"
 echo "  TPC mode       : $TPC_MODE"
 echo "  Warmup burst   : ${WARMUP_BURST_SECS}s"
-echo "  Staging        : $STAGING (every arm; fmvisor: GPU slots)"
-echo "  Shared         : sched=$SHARED_SCHED worker_mode=$WORKER_MODE"
-echo "  FMVisor        : sched=$FM_SCHED slots/task=${FM_SLOTS:-default} backlog=${FM_BACKLOG_CAP:-default}"
+echo "  Max batch      : $MAX_BATCH_SIZE"
+echo "  Conditions     : ${CONDITIONS:-all}"
+echo "  Arms           : ST/BE/SP fifo inline | Shared fifo threaded | FMVisor stfq process (all staging=gpu)"
+echo "  FMVisor        : slots/task=${FM_SLOTS:-default} backlog=${FM_BACKLOG_CAP:-default}"
 echo "  Base port      : $DEVICE_PORT"
 echo "  Results        : $RESULTS_BASE"
 echo "================================================================"
@@ -306,7 +327,7 @@ start_device() {
         $worker_args \
         $fm_args \
         --isolation-mode    "$isolation_mode" \
-        --staging           "$STAGING" \
+        --staging           gpu \
         > "$log" 2>&1 &
     local pid=$!
     echo "[run.sh] PID=$pid  log=$log" >&2
@@ -467,7 +488,7 @@ print(sm // 2)  # TPCs ~ SMs/2
             run_py --condition no_sharing_mps --device-urls "$device_urls"
             ;;
 
-        sharing)
+        sharing|sharing_inline)
             # All tasks on one server
             local task_rates=""
             for t in "${TASKS[@]}"; do
@@ -475,12 +496,18 @@ print(sm // 2)  # TPCs ~ SMs/2
             done
             local port="$DEVICE_PORT"
             local pid
-            # Shared: one process, every task (Nexus / Mainstream / S-LoRA style).
-            pid=$(start_device "$port" "$SHARED_SCHED" \
-                  "$LOG_DIR/device_sharing_rps${rps}_n${ntasks}.log" \
-                  "$rps" "$task_rates" "none" "" "" "$WORKER_MODE")
+            # Shared (S-BE): one process, every task, FIFO; Nexus-style prefix
+            # batching. sharing: each task's head on its own thread + CUDA
+            # stream. sharing_inline (reference only, not in the default
+            # conditions): heads one after another on the backbone thread,
+            # as Nexus executes suffixes.
+            local heads=threaded
+            [[ "$condition" == sharing_inline ]] && heads=inline
+            pid=$(start_device "$port" "fifo" \
+                  "$LOG_DIR/device_${condition}_rps${rps}_n${ntasks}.log" \
+                  "$rps" "$task_rates" "none" "" "" "$heads")
             DEVICE_PIDS+=("$pid")
-            run_py --condition sharing --device-urls "localhost:${port}"
+            run_py --condition "$condition" --device-urls "localhost:${port}"
             ;;
 
         fmvisor)
@@ -492,9 +519,10 @@ print(sm // 2)  # TPCs ~ SMs/2
             done
             local port="$DEVICE_PORT"
             local pid
-            pid=$(start_device "$port" "$FM_SCHED" \
+            # STFQ; --worker-mode is ignored in process mode (heads run in task processes).
+            pid=$(start_device "$port" "stfq" \
                   "$LOG_DIR/device_fmvisor_rps${rps}_n${ntasks}.log" \
-                  "$rps" "$task_rates" "none" "" "" "$WORKER_MODE" "process")
+                  "$rps" "$task_rates" "none" "" "" "inline" "process")
             DEVICE_PIDS+=("$pid")
             run_py --condition fmvisor --device-urls "localhost:${port}"
             ;;
@@ -520,10 +548,10 @@ print(sm // 2)  # TPCs ~ SMs/2
   "phase_duration_s": ${PHASE_DURATION},
   "rps_per_task": ${rps},
   "tpc_mode": "${TPC_MODE}",
-  "staging": "$([[ "$condition" == fmvisor ]] && echo gpu_slots || echo "${STAGING}")",
+  "staging": "$([[ "$condition" == fmvisor ]] && echo gpu_slots || echo gpu)",
   "isolation_mode": "$([[ "$condition" == fmvisor ]] && echo process || echo shared)",
-  "scheduler": "$(case "$condition" in sharing) echo "${SHARED_SCHED}";; fmvisor) echo "${FM_SCHED}";; *) echo fifo;; esac)",
-  "worker_mode": "$(case "$condition" in sharing) echo "${WORKER_MODE}";; fmvisor) echo task_processes;; *) echo inline;; esac)",
+  "scheduler": "$([[ "$condition" == fmvisor ]] && echo stfq || echo fifo)",
+  "worker_mode": "$(case "$condition" in sharing) echo threaded;; fmvisor) echo task_processes;; *) echo inline;; esac)",
   "fm_slots": "${FM_SLOTS:-default}",
   "fm_backlog_cap": "${FM_BACKLOG_CAP:-default}",
   "device_port_base": ${DEVICE_PORT},
