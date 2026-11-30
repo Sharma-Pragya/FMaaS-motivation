@@ -12,6 +12,9 @@ over the shared backbone. Conditions:
                      gpu_memory_utilization split N ways
   no_sharing_tpc   — same, each server pinned to a TPC partition (needs libsmctrl)
   sharing          — 1 vLLM server, all N LoRAs (Punica multi-LoRA)
+  sharing_inline   — as sharing, per-task output work on the step loop (reference)
+  fmvisor          — 1 server in process-isolation mode (engine in a backbone
+                     process, one process per task)
 
 When ntasks exceeds the adapter pool, run.sh repeats base adapters with a
 ``__appN`` suffix so every slot is a distinct task ID served by its own LoRA
@@ -161,8 +164,14 @@ async def deploy(device_url: str, backbone: str, tasks: List[str],
         print(f"[Deploy] {device_url}  backbone={backbone}  tasks={tasks}")
         t0 = time.time()
         resp = await client.control("load", payload, timeout_s=timeout_s)
-        print(f"[Deploy] {device_url}  status={resp['status']}  "
+        status = str(resp.get("status", ""))
+        print(f"[Deploy] {device_url}  status={status}  "
               f"({time.time() - t0:.1f}s)")
+        # As llm/run.py: the engine is built during the load, and a failure is
+        # reported in the status, not as an RPC error. Unchecked, the run goes
+        # on against a server that fails every request.
+        if not status.startswith("loaded"):
+            raise RuntimeError(f"{device_url} did not load: status={status}")
     finally:
         await client.close()
 
@@ -338,7 +347,7 @@ def main() -> int:
     parser.add_argument("--tasks", required=True,
                         help="Comma-separated task slots (e.g. qwenvlA,qwenvlB,qwenvlA__app2)")
     parser.add_argument("--condition", required=True,
-                        help="single_{task} | no_sharing | no_sharing_mps | no_sharing_tpc | sharing")
+                        help="single_{task} | no_sharing | no_sharing_mps | no_sharing_tpc | sharing | sharing_inline | fmvisor")
     parser.add_argument("--device-urls", required=True,
                         help="Comma-separated device URLs (one per task for no_sharing*, "
                              "one for single/sharing)")
@@ -382,7 +391,7 @@ def main() -> int:
             return 1
         tasks = all_tasks
         task_urls = {t: device_urls[i] for i, t in enumerate(all_tasks)}
-    elif args.condition == "sharing":
+    elif args.condition in ("sharing", "sharing_inline", "fmvisor"):
         tasks = all_tasks
         task_urls = {t: device_urls[0] for t in all_tasks}
     else:
