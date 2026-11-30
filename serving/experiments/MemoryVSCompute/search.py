@@ -25,7 +25,7 @@ WHY THE PREDICATE IS NOT JUST LATENCY
 ONE DURATION PER SEARCH
     PHASE_DURATION is deliberately not varied between bracketing and
     confirmation. run.py caches trace.json per ntasks/rps directory and shares
-    it across all three conditions, consulting --duration only when generating a
+    it across all four conditions, consulting --duration only when generating a
     new one — so a 600 s probe silently replays a 300 s trace if one exists.
     Working around that means deleting traces mid-search, which would break
     comparability between conditions at the same n. Cheap short probes are not
@@ -60,9 +60,10 @@ from plot import (                                 # noqa: E402
     read_run,
 )
 
-RESULTS_DIR = EXP_DIR / "results"
+# Same directory as plot.py and run.sh: MVC_RESULTS, default results_v2.
+RESULTS_DIR = EXP_DIR / os.environ.get("MVC_RESULTS", "results_v2")
 RUN_SH = EXP_DIR / "run.sh"
-CONDITIONS_ALL = ["no_sharing_tpc", "no_sharing", "sharing"]
+CONDITIONS_ALL = ["no_sharing_tpc", "no_sharing", "sharing", "fmvisor"]
 
 # Per-condition bracket starts, filled from --start-per-condition in main().
 START: Dict[str, int] = {}
@@ -246,7 +247,7 @@ def main() -> int:
     ap.add_argument("--backbone", required=True)
     ap.add_argument("--device", required=True, help="results-path label (a10, l4, l40)")
     ap.add_argument("--conditions", default=",".join(CONDITIONS_ALL),
-                    help="comma-separated (default: all three)")
+                    help="comma-separated (default: all four)")
     ap.add_argument("--rps", type=float, default=5)
     ap.add_argument("--threshold", type=float, default=200.0, help="mean-latency SLO in ms")
     ap.add_argument("--duration", type=float, default=600.0,

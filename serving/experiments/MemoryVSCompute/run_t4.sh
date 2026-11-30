@@ -13,6 +13,9 @@
 # Starts are ~0.8x the expected answer so the first probe is likely to PASS,
 # which gives the bracket a lower bound immediately. Being wrong is cheap: the
 # bracket just doubles (or halves) until it finds the crossing.
+# fmvisor serves the same shared backbone as sharing, so it starts from the
+# same prior. The MEASURED numbers in these comments come from results/,
+# made before the agreed per-arm flags; results_v2 is re-measured from them.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,6 +59,7 @@ echo "[run_t4.sh] backbone=${BACKBONE}  device=${DEVICE}"
 # sharing first: one device server, so cheapest and least likely to leave
 # orphaned processes holding GPU memory for the runs that follow.
 $SEARCH --conditions sharing        $SHARING_ARGS
+$SEARCH --conditions fmvisor        $SHARING_ARGS
 $SEARCH --conditions no_sharing     $NS_ARGS
 $SEARCH --conditions no_sharing_tpc $TPC_ARGS
 

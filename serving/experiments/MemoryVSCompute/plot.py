@@ -29,11 +29,16 @@ WHY DELIVERY MUST BE COMPLETE
     the looser gate passed.
 
 Reads:
-    results/<backbone>/<device>/ntasks_<N>/rps_<R>/<condition>/task_results.csv
+    results_v2/<backbone>/<device>/ntasks_<N>/rps_<R>/<condition>/task_results.csv
 
-Writes (always into results/plots/):
-    results/plots/capacity_vs_hardware_<backbone>.pdf
-    results/plots/limiting_factor_<backbone>.pdf
+    results_v2 holds the runs made with the agreed per-arm flags (SP / BE /
+    Shared / FMVisor, as RTVSntask/vision/run.sh sets them). The older results/
+    tree predates those flags and has no fmvisor arm; plot it with
+    MVC_RESULTS=results (search.py and run.sh read the same variable).
+
+Writes (always into <results dir>/plots/):
+    <results dir>/plots/capacity_vs_hardware_<backbone>.pdf
+    <results dir>/plots/limiting_factor_<backbone>.pdf
 
     The limiting-factor grid is a diagnostic, not a paper figure — its content is
     reported in prose in the evaluation. It is still written because it is the
@@ -49,6 +54,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -60,7 +66,10 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 EXP_DIR = Path(__file__).resolve().parent
-RESULTS_DIR = EXP_DIR / "results"
+# MVC_RESULTS: the results directory, relative to this folder (default
+# results_v2). run.sh and search.py read the same variable, so the three never
+# disagree on where the runs are.
+RESULTS_DIR = EXP_DIR / os.environ.get("MVC_RESULTS", "results_v2")
 PLOTS_DIR = RESULTS_DIR / "plots"
 
 # ---------------------------------------------------------------------------
@@ -68,18 +77,20 @@ PLOTS_DIR = RESULTS_DIR / "plots"
 # ---------------------------------------------------------------------------
 
 # Bars are drawn in this order within each hardware group.
-METHODS = ["no_sharing_tpc", "no_sharing", "sharing"]
+METHODS = ["no_sharing_tpc", "no_sharing", "sharing", "fmvisor"]
 
 # Copied from RTVSntask/vision/plot.py — keep in lockstep.
 SERIES_COLORS = {
     "no_sharing_tpc": "#6B9AC4",   # muted blue
     "no_sharing":     "#888888",   # mid gray
-    "sharing":        "#E06C75",   # pink-red
+    "sharing":        "#F0A500",   # amber: Shared (one process, Nexus / S-LoRA style)
+    "fmvisor":        "#E06C75",   # pink-red: FMVisor (process isolation)
 }
 SERIES_LABELS = {
     "no_sharing_tpc": "SP",
     "no_sharing":     "BE",
-    "sharing":        "FMVisor",
+    "sharing":        "Shared",
+    "fmvisor":        "FMVisor",
 }
 
 # Pretty names for the x axis; devices not listed fall back to upper().
@@ -368,10 +379,14 @@ def plot_capacity(caps: Dict[str, Dict[str, Tuple[int, bool]]], out_path: Path,
     devices = list(caps)
     x = np.arange(len(devices), dtype=float)
     # Group span sets the bar pitch, and the pitch is what keeps the rotated
-    # value labels apart: 0.68 gives ~5.0pt of pitch against ~4.2pt of digit
-    # ink at 6pt. The 0.85 below leaves a hairline between bars of one
-    # device; the 0.32 left over separates one device from the next.
-    width = 0.68 / len(METHODS)
+    # value labels apart. With three methods a 0.68 span gave ~5.0pt of pitch
+    # against ~4.2pt of digit ink at 6pt; with four (fmvisor added) it would
+    # drop below the ink and neighbouring labels would touch, so the span is
+    # 0.92 and the x range is pinned below (wider groups would otherwise widen
+    # the autoscaled range and squeeze the device tick labels together). The
+    # 0.85 below leaves a hairline between bars of one device; the 0.08 left
+    # over separates one device from the next.
+    width = 0.92 / len(METHODS)
 
     fig, ax = plt.subplots(figsize=(CAPACITY_FIG_W, CAPACITY_FIG_H))
 
@@ -396,6 +411,7 @@ def plot_capacity(caps: Dict[str, Dict[str, Tuple[int, bool]]], out_path: Path,
 
     ax.set_xticks(x)
     ax.set_xticklabels([DEVICE_LABELS.get(d, d.upper()) for d in devices])
+    ax.set_xlim(-0.5, len(devices) - 0.5)
     ax.set_ylabel(f"#Tasks \u2264 {threshold:.0f} ms")
     ax.set_axisbelow(True)
     ax.grid(axis="y", zorder=0)

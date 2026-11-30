@@ -3,7 +3,7 @@
 #
 #   bash experiments/MemoryVSCompute/run_a10.sh
 #
-# Runs all three methods through search.py and plots at the end. Probes already
+# Runs all four methods through search.py and plots at the end. Probes already
 # on disk are reused, so this is safe to re-run or resume after an interrupt.
 #
 # BACKBONE defaults to momentlarge; override to reuse this for another model.
@@ -18,6 +18,9 @@
 #               => expect a memory wall near 10-11
 #   no_sharing_tpc  36 TPCs; swinlarge managed 4. momentlarge is cheaper per
 #               request, but the same memory wall caps it, so expect 6-8.
+# fmvisor serves the same shared backbone as sharing, so it starts from the
+# same prior. The MEASURED numbers in these comments come from results/,
+# made before the agreed per-arm flags; results_v2 is re-measured from them.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,6 +34,7 @@ SEARCH="python3 ${HERE}/search.py --backbone ${BACKBONE} --device ${DEVICE}"
 # sharing first: one device server, so cheapest and least likely to leave
 # orphaned processes holding GPU memory for the runs that follow.
 $SEARCH --conditions sharing         --start 40  --max-ntasks 96
+$SEARCH --conditions fmvisor         --start 40  --max-ntasks 96
 $SEARCH --conditions no_sharing      --start 8   --max-ntasks 24
 $SEARCH --conditions no_sharing_tpc  --start 8   --max-ntasks 24
 

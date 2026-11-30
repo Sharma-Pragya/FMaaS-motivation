@@ -11,7 +11,13 @@
 #   tsfm   backbones (momentlarge, momentbase)        -> RTVSntask/tpc/run.sh
 #
 # Results land in:
-#   MemoryVSCompute/results/<backbone>/<device>/ntasks_<N>/rps_<R>/<condition>/
+#   MemoryVSCompute/results_v2/<backbone>/<device>/ntasks_<N>/rps_<R>/<condition>/
+#
+# results_v2 holds runs made with the agreed per-arm flags (the runner's
+# defaults: SP, BE, Shared, FMVisor). results/ is the older tree, made before
+# those flags and without fmvisor; it is not written to any more. MVC_RESULTS
+# names the directory (default results_v2) — search.py and plot.py read the
+# same variable.
 #
 # BACKBONE and DEVICE are required — there is no default. RESULTS_BASE is
 # computed from them and must not be set by hand: the runners default it to a
@@ -30,7 +36,7 @@
 #       bash experiments/MemoryVSCompute/run.sh
 #
 #   BACKBONE=momentlarge DEVICE=a10 NUM_TASKS_SWEEP=2,4,6 RPS_SWEEP=5 \
-#       CONDITIONS=sharing,no_sharing bash experiments/MemoryVSCompute/run.sh
+#       CONDITIONS=sharing,fmvisor bash experiments/MemoryVSCompute/run.sh
 #
 #   DRY_RUN=1 BACKBONE=momentlarge DEVICE=l4 bash experiments/MemoryVSCompute/run.sh
 #       — print the dispatch and exit without launching anything.
@@ -113,7 +119,7 @@ fi
 # Dispatch
 # ---------------------------------------------------------------------------
 # Absolute, so it survives the runner's internal `cd "$SERVING_DIR"`.
-RESULTS_BASE="${EXP_DIR}/results/${BACKBONE}/${DEVICE}"
+RESULTS_BASE="${EXP_DIR}/${MVC_RESULTS:-results_v2}/${BACKBONE}/${DEVICE}"
 
 export TASK_SET="$TASK_SET_RESOLVED"
 export BACKBONE
@@ -127,7 +133,7 @@ echo "  Runner    : ${RUNNER#${RTVS_DIR}/}"
 echo "  ntasks    : ${NUM_TASKS_SWEEP:-<runner default>}"
 echo "  rps       : ${RPS_SWEEP:-<runner default>}"
 echo "  duration  : ${PHASE_DURATION:-<runner default>}s"
-echo "  conditions: ${CONDITIONS:-<runner default: all three>}"
+echo "  conditions: ${CONDITIONS:-<runner default: no_sharing_tpc,no_sharing,sharing,fmvisor>}"
 echo "  Results   : $RESULTS_BASE"
 echo "================================================================"
 
