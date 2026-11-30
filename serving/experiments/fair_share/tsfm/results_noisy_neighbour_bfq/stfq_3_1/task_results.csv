@@ -1,0 +1,3 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
+ecgclass,S-STFQ,8413,49.4882,179073.721,181931.408,342806.924,356582.763,37.132,24.025,0.002,0.763,179033.942,0.0,179036.589
+gestureclass,S-STFQ,4325,25.4412,131442.125,105068.452,335653.687,354921.808,27.885,23.724,0.002,0.652,131412.249,0.0,131414.24

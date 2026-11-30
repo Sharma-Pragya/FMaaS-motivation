@@ -1,0 +1,36 @@
+Experiment config - Mon Nov 30 02:30:25 UTC 2026
+Backbone: momentlarge
+Client A (priority/victim): ecgclass
+Client B (other/aggressor): gestureclass
+Number of phases: 3
+  Phase 1 (60s): A @ 5 rps, B @ 60 rps
+  Phase 2 (60s): A @ 60 rps, B @ 60 rps
+  Phase 3 (60s): A @ 5 rps, B @ 60 rps
+Total duration: 180s
+Conditions: fmvisor_fcfs,fmvisor_stfq,fmvisor
+Weight ratios (A:B): 3:1
+Max batch: 32  batch wait: 0ms  staging: gpu
+Warmup burst: 15s
+TPC mode: libsmctrl
+BFQ profile: /NFS/FMaaS-motivation/serving/planner/profiler/combined_metrics_t4_bfq.csv
+FMVisor slots/task: default  backlog: 102400
+Results base: experiments/fair_share/tsfm/results_t4_new
+
+----------------------------------------------------------------
+Experiment config - Mon Nov 30 02:39:54 UTC 2026
+Backbone: momentlarge
+Client A (priority/victim): ecgclass
+Client B (other/aggressor): gestureclass
+Number of phases: 3
+  Phase 1 (60s): A @ 5 rps, B @ 60 rps
+  Phase 2 (60s): A @ 60 rps, B @ 60 rps
+  Phase 3 (60s): A @ 5 rps, B @ 60 rps
+Total duration: 180s
+Conditions: fmvisor_fcfs,fmvisor_stfq,fmvisor
+Weight ratios (A:B): 3:1
+Max batch: 32  batch wait: 0ms  staging: gpu
+Warmup burst: 15s
+TPC mode: libsmctrl
+BFQ profile: /NFS/FMaaS-motivation/serving/planner/profiler/combined_metrics_t4_bfq.csv
+FMVisor slots/task: default  backlog: 102400
+Results base: experiments/fair_share/tsfm/results_t4_new

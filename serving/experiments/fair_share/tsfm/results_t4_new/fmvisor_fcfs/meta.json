@@ -1,0 +1,22 @@
+{
+  "phase_boundaries_s": [
+    60.0,
+    120.0,
+    180.0
+  ],
+  "aggressor_rps_phases": [
+    60.0,
+    60.0,
+    60.0
+  ],
+  "condition": "FMVisor-FCFS",
+  "failures": {},
+  "victim_rps_phases": [
+    5.0,
+    60.0,
+    5.0
+  ],
+  "victim_task": "ecgclass",
+  "aggressor_task": "gestureclass",
+  "warmup_burst_secs": 15.0
+}

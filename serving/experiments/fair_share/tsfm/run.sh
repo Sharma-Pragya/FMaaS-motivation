@@ -20,6 +20,12 @@
 #   stfq_<a>_<b>            S-STFQ         1                 shared            stfq    1      threaded
 #   fmvisor_old_<a>_<b>     FMVisor-Old    1                 shared            stfq    32     threaded
 #   fmvisor_<a>_<b>         FMVisor        1                 process           bfq     32     task processes
+#   fmvisor_fcfs            FMVisor-FCFS   1                 process           fifo    32     task processes
+#   fmvisor_stfq_<a>_<b>    FMVisor-STFQ   1                 process           stfq    1      task processes
+#
+# fmvisor_fcfs and fmvisor_stfq are policy ablations of FMVisor (same process
+# isolation and staging, only the scheduler changes); they are opt-in, not in
+# the default CONDITIONS.
 #
 # <a>_<b> is the weight ratio w_A:w_B (victim:aggressor). Weights reach the
 # server through --task-rates (w = 1/rps): w_A:w_B = a:b is passed as
@@ -44,6 +50,7 @@
 #   PHASE_DURATIONS     60,60,60
 #   WEIGHT_RATIOS       1:1,2:1,3:1
 #   CONDITIONS          (empty = all) no_sharing,no_sharing_tpc,fcfs,stfq,fmvisor_old,fmvisor
+#                       opt-in ablations: fmvisor_fcfs,fmvisor_stfq
 #   MAX_BATCH_SIZE      32
 #   MAX_BATCH_WAIT_MS   0
 #   WARMUP_BURST_SECS   15
@@ -190,7 +197,7 @@ abs_results="$(realpath "$RESULTS_BASE")"
 TRACE_FILE="${RESULTS_BASE}/trace.json"   # one trace, replayed by every arm
 
 CONFIG_FILE="$RESULTS_BASE/config.txt"
-{
+config_block() {
     echo "Experiment config - $(date)"
     echo "Backbone: $BACKBONE"
     echo "Client A (priority/victim): $VICTIM_TASK"
@@ -209,11 +216,16 @@ CONFIG_FILE="$RESULTS_BASE/config.txt"
     echo "BFQ profile: $BFQ_PROFILE"
     echo "FMVisor slots/task: ${FM_SLOTS:-default}  backlog: ${FM_BACKLOG_CAP:-default}"
     echo "Results base: $RESULTS_BASE"
-} > "$CONFIG_FILE"
+}
+# Appended, not overwritten: a results dir can hold runs from several invocations.
+if [[ -s "$CONFIG_FILE" ]]; then
+    printf '\n----------------------------------------------------------------\n' >> "$CONFIG_FILE"
+fi
+config_block >> "$CONFIG_FILE"
 
 echo "================================================================"
 echo "  fair_share/tsfm — weighted fair-share experiment"
-sed 's/^/  /' "$CONFIG_FILE"
+config_block | sed 's/^/  /'
 echo "================================================================"
 
 # ---------------------------------------------------------------------------
@@ -402,6 +414,9 @@ if want no_sharing; then run_no_sharing no_sharing BE; fi
 if want fcfs; then
     run_shared fcfs S-BE fifo "$MAX_BATCH_SIZE" threaded shared "${VICTIM_TASK}:1,${AGGRESSOR_TASK}:1"
 fi
+if want fmvisor_fcfs; then
+    run_shared fmvisor_fcfs FMVisor-FCFS fifo "$MAX_BATCH_SIZE" inline process "${VICTIM_TASK}:1,${AGGRESSOR_TASK}:1"
+fi
 
 # Weighted arms: once per ratio.
 TOTAL_TPCS=""
@@ -432,6 +447,9 @@ print(torch.cuda.get_device_properties('${CUDA_DEVICE}').multi_processor_count /
     fi
     if want fmvisor_old; then
         run_shared "fmvisor_old_${tag}" FMVisor-Old stfq "$MAX_BATCH_SIZE" threaded shared  "$rates"
+    fi
+    if want fmvisor_stfq; then
+        run_shared "fmvisor_stfq_${tag}" FMVisor-STFQ stfq 1           inline   process "$rates"
     fi
     if want fmvisor; then
         run_shared "fmvisor_${tag}"     FMVisor     bfq  "$MAX_BATCH_SIZE" inline   process "$rates"

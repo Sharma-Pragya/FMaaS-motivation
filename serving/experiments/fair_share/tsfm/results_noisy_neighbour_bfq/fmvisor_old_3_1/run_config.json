@@ -1,0 +1,20 @@
+{
+  "run": "fmvisor_old_3_1",
+  "backbone": "momentlarge",
+  "victim_task": "ecgclass",
+  "aggressor_task": "gestureclass",
+  "victim_rps_phases": "5,500,5",
+  "aggressor_rps_phases": "60,60,60",
+  "phase_durations": "60,60,60",
+  "max_batch_wait_ms": 0,
+  "staging": "gpu",
+  "warmup_burst_secs": 15,
+  "condition": "FMVisor-Old",
+  "scheduler": "stfq",
+  "max_batch_size": "32",
+  "isolation_mode": "shared",
+  "worker_mode": "threaded",
+  "task_rates": "ecgclass:1,gestureclass:3",
+  "bfq_profile": "",
+  "cuda_device": "cuda:0"
+}

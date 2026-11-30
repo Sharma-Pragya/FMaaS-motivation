@@ -1,0 +1,3 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
+ecgclass,FMVisor-STFQ,4114,24.2,28442.714,28402.661,57225.203,60080.216,26.141,25.114,0.0,0.661,28413.364,0.0,28416.573
+gestureclass,FMVisor-STFQ,10170,59.8235,135938.9,156735.467,194879.673,198175.698,26.046,25.055,0.0,0.64,135911.777,0.0,135912.855
