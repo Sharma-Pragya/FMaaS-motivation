@@ -10,9 +10,10 @@ That puts admission and charging in our hands at every step:
             engine. vLLM's own waiting queue never holds more than queue_k, so
             its FCFS order cannot override the policy, and the engine's batch
             is kept full (work conserving).
-    step    one engine iteration; decoded tokens are charged to their tasks
-            (policy.on_decode, on decode steps); finished requests are handed
-            to on_done.
+    step    one engine iteration; each request's decode tokens (all but its
+            first, which its prefill produced) are charged to its task with
+            policy.on_decode(task, n_tokens, b), b = requests decoding in the
+            step; finished requests are handed to on_done.
 
 The loop does not own a thread. Shared mode runs it in a thread of its own
 (runtime.VLLMRuntime); process mode runs it as the backbone process's main
@@ -37,7 +38,7 @@ class LLMStepLoop:
                  image_of=None):
         """
         runtime    VLLMRuntime loaded with engine="step" (llm_add, llm_step, ...)
-        policy     a scheduler.py policy; on_decode(task, n) is called if it has one
+        policy     a scheduler.py policy; on_decode(task, n, b) is called if it has one
         queues     TenantQueues of RequestEnvelopes (task, n_prompt attribute)
         prompt_of  env -> prompt token ids (list of int)
         on_done    (env, token_ids, admit_ns, end_ns) for a finished request
@@ -103,8 +104,15 @@ class LLMStepLoop:
             self.fail_all(f"engine_error: {str(exc)[:200]}")
             return
         end_ns = time.time_ns()
-        new = defaultdict(int)
-        is_prefill = False
+        # Decode tokens per task in this step, request by request. A request's
+        # first token comes out of its prefill, which the policy charged at
+        # admission (prompt tokens), so it is not charged again; every later
+        # token is decode and is charged, also in steps where other requests
+        # were prefilling (V1 mixes prefill and decode in one step, so
+        # skipping whole steps that contain a prefill, as lora_fair_share did
+        # on V0, would leave most decode tokens uncharged).
+        decoded = defaultdict(int)
+        n_decoding = 0
         for o in outs:
             entry = self._running.get(o.request_id)
             if entry is None:
@@ -112,20 +120,20 @@ class LLMStepLoop:
             env, admit_ns, seen = entry
             ids = o.outputs[0].token_ids
             n = len(ids)
-            if seen == 0:
-                is_prefill = True
-            new[env.task] += n - seen
+            k = n - max(seen, 1)
+            if k > 0:
+                decoded[env.task] += k
+                n_decoding += 1
             entry[2] = n
             if o.finished:
                 del self._running[o.request_id]
                 self.on_done(env, list(ids), admit_ns, end_ns)
-        # Decode tokens are charged per step, prompt tokens at admission
-        # (TokenSTFQPolicy.select); a step that ran a prefill is not charged
-        # again, as in lora_fair_share.
+        # b = requests that decoded in this step (the decode batch size the
+        # token-BFQ cost base(b)/b is profiled at).
         on_decode = getattr(self.policy, "on_decode", None)
-        if on_decode is not None and not is_prefill:
-            for task, k in new.items():
-                on_decode(task, k)
+        if on_decode is not None and n_decoding:
+            for task, k in decoded.items():
+                on_decode(task, k, n_decoding)
         # Safety net: requests we track but the engine no longer has.
         if self._running and not outs and self.runtime.llm_num_unfinished() == 0:
             self._idle_steps += 1

@@ -82,9 +82,10 @@ def main():
     parser.add_argument("--max-batch-wait-ms", type=float, default=0, help="Maximum batch formation wait.")
     parser.add_argument("--queue-capacity", type=int, default=102400, help="Maximum total queued inference requests.")
     parser.add_argument("--runtime-type", choices=["pytorch", "vllm"], default="pytorch", help="Inference runtime: pytorch (TSFM) or vllm (LLM).")
-    parser.add_argument("--scheduler-policy", choices=["fifo", "round_robin", "wfq", "token_bucket", "saba", "deadline_split","stfq","token_stfq","bfq"], default="stfq", help="Batch scheduling policy: fifo, round_robin, wfq, token_bucket, saba, deadline_split (deadline-driven batch splitting), stfq (request-level), token_stfq (token-level STFQ; vllm with --vllm-driver step only), or bfq (batch-aware fair queueing charged with the profiled amortized backbone cost; pytorch only, needs --bfq-profile and --bfq-backbone).")
+    parser.add_argument("--scheduler-policy", choices=["fifo", "round_robin", "wfq", "token_bucket", "saba", "deadline_split","stfq","token_stfq","bfq","vtc"], default="stfq", help="Batch scheduling policy: fifo, round_robin, wfq, token_bucket, saba, deadline_split (deadline-driven batch splitting), stfq (request-level), token_stfq (token-level STFQ; vllm with --vllm-driver step only), bfq (batch-aware fair queueing charged with the profiled cost; pytorch: needs --bfq-profile CSV and --bfq-backbone; vllm step driver: token BFQ, needs --bfq-profile lora_cost_attribution raw.jsonl), or vtc (Virtual Token Counter; vllm with --vllm-driver step only).")
     parser.add_argument("--bfq-profile", type=str, default=None, help="bfq: planner/profiler CSV (combined_metrics_*.csv) with backbone_mean_ms per inference_batch_size.")
     parser.add_argument("--bfq-backbone", type=str, default=None, help="bfq: backbone name as it appears in the profile CSV (e.g. momentlarge).")
+    parser.add_argument("--bfq-lora-config", type=str, default="C", help="bfq with vllm: lora_cost_attribution config whose step time is base(b) (default C: rank-8 adapter on every request).")
     parser.add_argument("--bfq-tpc-count", type=int, default=None, help="bfq: profile rows with this tpc_count (default: the most TPCs profiled, i.e. the full GPU).")
     parser.add_argument("--task-rates", type=str, default=None, help="Comma-separated task:rps pairs e.g. ecgclass:10,gestureclass:100 — used by WFQ/TokenBucket policies.")
     parser.add_argument("--isolation-mode", choices=["shared", "process", "none"], default="shared", help="Isolation mode: shared (default, all tasks in one process) or process (one process per task).")
@@ -92,6 +93,7 @@ def main():
     parser.add_argument("--max-model-len", type=int, default=None, help="vLLM max sequence length. Set to a small value (e.g. 256) to reduce KV cache size and allow multiple engines on one GPU.")
     parser.add_argument("--max-new-tokens", type=int, default=None, help="vLLM SamplingParams.max_tokens (per-request output length cap). None = backbone default (qwen_vllm.py uses 64).")
     parser.add_argument("--max-num-seqs", type=int, default=None, help="vLLM max concurrent sequences in the running batch (engine batch-size cap). None = vLLM default (256). Raise it so KV memory/compute, not this policy cap, is the binding constraint — a per-engine cap silently hands N-server deployments an Nx concurrency budget.")
+    parser.add_argument("--max-lora-rank", type=int, default=None, help="vLLM multi-LoRA: the engine's max_lora_rank (default 64). Set it to the adapters' rank (e.g. 8) so the engine does not pad them to 64.")
     parser.add_argument("--ignore-eos", action="store_true", help="Force every request to emit exactly --max-new-tokens (vLLM ignore_eos). Makes output length an experimental constant; use for timing runs, not accuracy.")
     parser.add_argument("--vllm-driver", choices=["step", "async"], default="step", help="vLLM: step = an LLMEngine stepped by device/llm_loop.py, which does admission and scheduling (both isolation modes); async = AsyncLLMEngine (shared mode only, the old path).")
     parser.add_argument("--llm-queue-k", type=int, default=1, help="Step driver: requests kept waiting inside vLLM beyond --max-num-seqs; the loop admits more only as these drain, so vLLM's FCFS never overrides the scheduler.")
@@ -135,6 +137,7 @@ def main():
                 max_new_tokens=args.max_new_tokens,
                 max_num_seqs=args.max_num_seqs,
                 ignore_eos=args.ignore_eos,
+                max_lora_rank=args.max_lora_rank,
                 vllm_driver=args.vllm_driver,
                 llm_queue_k=args.llm_queue_k,
                 llm_max_prompt_len=args.llm_max_prompt_len,
@@ -154,6 +157,7 @@ def main():
                 bfq_profile=args.bfq_profile,
                 bfq_backbone=args.bfq_backbone,
                 bfq_tpc_count=args.bfq_tpc_count,
+                bfq_lora_config=args.bfq_lora_config,
             ),
             bootstrap_json=_resolve_bootstrap_json(args),
         )

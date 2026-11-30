@@ -12,7 +12,7 @@ import numpy as np
 from device.batcher import DeviceBatcher
 from device.proto import edge_runtime_pb2, edge_runtime_pb2_grpc
 from device.runtime import PyTorchRuntime, VLLMRuntime
-from device.scheduler import FifoPolicy, RequestEnvelope, RoundRobinPolicy, WFQPolicy, STFQPolicy, TokenBucketPolicy, SABAPolicy, DeadlineSplitPolicy, TokenSTFQPolicy, BFQPolicy, BatchCostModel
+from device.scheduler import FifoPolicy, RequestEnvelope, RoundRobinPolicy, WFQPolicy, STFQPolicy, TokenBucketPolicy, SABAPolicy, DeadlineSplitPolicy, TokenSTFQPolicy, BFQPolicy, BatchCostModel, VTCPolicy, TokenBFQPolicy, LLMTokenCostModel
 from device.vllm_admission import VLLMAdmissionScheduler
 
 
@@ -86,6 +86,9 @@ class RuntimeServerConfig:
                                          # per inference_batch_size (combined_metrics_*.csv)
     bfq_backbone: str = None             # scheduler_policy=bfq: backbone name as in the CSV (e.g. momentlarge)
     bfq_tpc_count: int = None            # scheduler_policy=bfq: CSV tpc_count rows to use (None = most profiled)
+    max_lora_rank: int = None            # vllm multi-LoRA: engine max_lora_rank (None = runtime's 64)
+    bfq_lora_config: str = "C"           # scheduler_policy=bfq, vllm: lora_cost_attribution config
+                                         # whose step time is base(b) (C = rank-8 adapter on every request)
 
 
 class EdgeRuntimeApplication:
@@ -178,6 +181,8 @@ class EdgeRuntimeApplication:
             model_config["max_num_seqs"] = config.max_num_seqs
         if config.ignore_eos:
             model_config["ignore_eos"] = True
+        if config.max_lora_rank is not None:
+            model_config["max_lora_rank"] = config.max_lora_rank
         # Passed straight to vLLM's EngineArgs (fmtk qwen_vllm.py, engine_extra).
         extra = {}
         if config.vllm_engine == "v1":
@@ -210,12 +215,31 @@ class EdgeRuntimeApplication:
                                  "--vllm-driver step")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             return TokenSTFQPolicy(weights=inv_weights)
+        if config.scheduler_policy == "vtc":
+            # VTC (counters + lift on return), charging tokens; step driver only.
+            if not (config.runtime_type == "vllm" and config.vllm_driver == "step"):
+                raise ValueError("--scheduler-policy vtc needs --runtime-type vllm --vllm-driver step")
+            inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
+            return VTCPolicy(weights=inv_weights)
+        if config.scheduler_policy == "bfq" and config.runtime_type == "vllm":
+            # Token BFQ: token STFQ charged with the profiled per-token cost
+            # (prefill per prompt token, decode base(b)/b). Weights: w = 1/rps.
+            if config.vllm_driver != "step":
+                raise ValueError("--scheduler-policy bfq with vllm needs --vllm-driver step")
+            if not config.bfq_profile:
+                raise ValueError("--scheduler-policy bfq needs --bfq-profile "
+                                 "(vllm: a lora_cost_attribution raw.jsonl)")
+            cost = LLMTokenCostModel.from_jsonl(config.bfq_profile, config.bfq_lora_config)
+            s = cost.step
+            print(f"[BFQ] token cost model {cost.label}: prefill={cost.prefill_tok_ms:.3f}ms/tok, "
+                  + ", ".join(f"b={b}:{ms:.1f}ms" for b, ms in zip(s.batch_sizes, s.batch_ms_list)))
+            inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
+            return TokenBFQPolicy(cost, weights=inv_weights)
         if config.scheduler_policy == "bfq":
             # Request-level BFQ: STFQ charged with the profiled amortized
             # backbone cost base(b)/b. Weights as stfq: w = 1/rps.
             if config.runtime_type != "pytorch":
-                raise ValueError("--scheduler-policy bfq is for --runtime-type pytorch "
-                                 "(use token_stfq for vllm)")
+                raise ValueError("--scheduler-policy bfq is for --runtime-type pytorch or vllm")
             if not config.bfq_profile or not config.bfq_backbone:
                 raise ValueError("--scheduler-policy bfq needs --bfq-profile and --bfq-backbone")
             cost = BatchCostModel.from_csv(config.bfq_profile, config.bfq_backbone,
