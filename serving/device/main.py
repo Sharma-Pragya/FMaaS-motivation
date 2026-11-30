@@ -82,7 +82,10 @@ def main():
     parser.add_argument("--max-batch-wait-ms", type=float, default=0, help="Maximum batch formation wait.")
     parser.add_argument("--queue-capacity", type=int, default=102400, help="Maximum total queued inference requests.")
     parser.add_argument("--runtime-type", choices=["pytorch", "vllm"], default="pytorch", help="Inference runtime: pytorch (TSFM) or vllm (LLM).")
-    parser.add_argument("--scheduler-policy", choices=["fifo", "round_robin", "wfq", "token_bucket", "saba", "deadline_split","stfq","token_stfq"], default="stfq", help="Batch scheduling policy: fifo, round_robin, wfq, token_bucket, saba, deadline_split (deadline-driven batch splitting), stfq (request-level), or token_stfq (token-level STFQ; vllm with --vllm-driver step only).")
+    parser.add_argument("--scheduler-policy", choices=["fifo", "round_robin", "wfq", "token_bucket", "saba", "deadline_split","stfq","token_stfq","bfq"], default="stfq", help="Batch scheduling policy: fifo, round_robin, wfq, token_bucket, saba, deadline_split (deadline-driven batch splitting), stfq (request-level), token_stfq (token-level STFQ; vllm with --vllm-driver step only), or bfq (batch-aware fair queueing charged with the profiled amortized backbone cost; pytorch only, needs --bfq-profile and --bfq-backbone).")
+    parser.add_argument("--bfq-profile", type=str, default=None, help="bfq: planner/profiler CSV (combined_metrics_*.csv) with backbone_mean_ms per inference_batch_size.")
+    parser.add_argument("--bfq-backbone", type=str, default=None, help="bfq: backbone name as it appears in the profile CSV (e.g. momentlarge).")
+    parser.add_argument("--bfq-tpc-count", type=int, default=None, help="bfq: profile rows with this tpc_count (default: the most TPCs profiled, i.e. the full GPU).")
     parser.add_argument("--task-rates", type=str, default=None, help="Comma-separated task:rps pairs e.g. ecgclass:10,gestureclass:100 — used by WFQ/TokenBucket policies.")
     parser.add_argument("--isolation-mode", choices=["shared", "process", "none"], default="shared", help="Isolation mode: shared (default, all tasks in one process) or process (one process per task).")
     parser.add_argument("--gpu-memory-utilization", type=float, default=0.9, help="Fraction of GPU memory vLLM may use for KV cache (0.0–1.0). Lower values allow multiple engines on one GPU.")
@@ -148,6 +151,9 @@ def main():
                 task_mem_mb=args.task_mem_mb,
                 task_backlog_cap=args.task_backlog_cap,
                 staging=args.staging,
+                bfq_profile=args.bfq_profile,
+                bfq_backbone=args.bfq_backbone,
+                bfq_tpc_count=args.bfq_tpc_count,
             ),
             bootstrap_json=_resolve_bootstrap_json(args),
         )

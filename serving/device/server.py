@@ -12,7 +12,7 @@ import numpy as np
 from device.batcher import DeviceBatcher
 from device.proto import edge_runtime_pb2, edge_runtime_pb2_grpc
 from device.runtime import PyTorchRuntime, VLLMRuntime
-from device.scheduler import FifoPolicy, RequestEnvelope, RoundRobinPolicy, WFQPolicy, STFQPolicy, TokenBucketPolicy, SABAPolicy, DeadlineSplitPolicy, TokenSTFQPolicy
+from device.scheduler import FifoPolicy, RequestEnvelope, RoundRobinPolicy, WFQPolicy, STFQPolicy, TokenBucketPolicy, SABAPolicy, DeadlineSplitPolicy, TokenSTFQPolicy, BFQPolicy, BatchCostModel
 from device.vllm_admission import VLLMAdmissionScheduler
 
 
@@ -82,6 +82,10 @@ class RuntimeServerConfig:
                                          # "gpu" = copied to the GPU on arrival and wait there (like process mode).
                                          # vllm (step driver): token ids staged on the GPU and copied back, as
                                          # process mode's slots (runtime.VLLMRuntime). Process mode always stages.
+    bfq_profile: str = None              # scheduler_policy=bfq: planner/profiler CSV with backbone_mean_ms
+                                         # per inference_batch_size (combined_metrics_*.csv)
+    bfq_backbone: str = None             # scheduler_policy=bfq: backbone name as in the CSV (e.g. momentlarge)
+    bfq_tpc_count: int = None            # scheduler_policy=bfq: CSV tpc_count rows to use (None = most profiled)
 
 
 class EdgeRuntimeApplication:
@@ -206,6 +210,20 @@ class EdgeRuntimeApplication:
                                  "--vllm-driver step")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             return TokenSTFQPolicy(weights=inv_weights)
+        if config.scheduler_policy == "bfq":
+            # Request-level BFQ: STFQ charged with the profiled amortized
+            # backbone cost base(b)/b. Weights as stfq: w = 1/rps.
+            if config.runtime_type != "pytorch":
+                raise ValueError("--scheduler-policy bfq is for --runtime-type pytorch "
+                                 "(use token_stfq for vllm)")
+            if not config.bfq_profile or not config.bfq_backbone:
+                raise ValueError("--scheduler-policy bfq needs --bfq-profile and --bfq-backbone")
+            cost = BatchCostModel.from_csv(config.bfq_profile, config.bfq_backbone,
+                                           tpc_count=config.bfq_tpc_count)
+            print(f"[BFQ] cost model {cost.label}: "
+                  + ", ".join(f"b={b}:{ms:.1f}ms" for b, ms in zip(cost.batch_sizes, cost.batch_ms_list)))
+            inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
+            return BFQPolicy(cost, weights=inv_weights)
         if config.scheduler_policy == "round_robin":
             policy = RoundRobinPolicy()
         elif config.scheduler_policy == "stfq":

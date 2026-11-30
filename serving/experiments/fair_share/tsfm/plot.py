@@ -44,7 +44,9 @@ COLORS = {
     "no_sharing":     "#888888",   # mid gray     — BE
     "no_sharing_tpc": "#6B9AC4",   # muted blue   — SP (TPC)
     "stfq":           "#A9C7B5",   # sage green   — S-STFQ (alt. fair sharing)
-    "bfq":            "#E06C75",   # pink-red     — FMVisor (proposed)
+    "bfq":            "#E06C75",   # pink-red     — FMVisor (proposed; old run dirs)
+    "fmvisor_old":    "#B39DDB",   # lavender     — FMVisor-Old (STFQ, shared process)
+    "fmvisor":        "#E06C75",   # pink-red     — FMVisor (BFQ, task processes)
 }
 
 LABELS = {
@@ -53,6 +55,8 @@ LABELS = {
     "no_sharing_tpc": "SP",
     "stfq":           "S-STFQ",
     "bfq":            "FMVisor",
+    "fmvisor_old":    "FMVisor-Old",
+    "fmvisor":        "FMVisor",
 }
 
 LINESTYLES = {
@@ -61,6 +65,8 @@ LINESTYLES = {
     "no_sharing_tpc": "--",
     "stfq":           ":",
     "bfq":            "-",
+    "fmvisor_old":    (0, (5, 2)),
+    "fmvisor":        "-",
 }
 
 MARKERS = {
@@ -69,10 +75,12 @@ MARKERS = {
     "no_sharing_tpc": "^",  # triangle up
     "stfq":           "s",  # square
     "bfq":            "o",  # circle
+    "fmvisor_old":    "v",  # triangle down
+    "fmvisor":        "o",  # circle
 }
 
 # Plot order (left-to-right on bar charts; top-to-bottom in legends)
-METHOD_ORDER = ["no_sharing", "no_sharing_tpc", "fcfs", "stfq", "bfq"]
+METHOD_ORDER = ["no_sharing", "no_sharing_tpc", "fcfs", "stfq", "fmvisor_old", "bfq", "fmvisor"]
 
 
 def apply_paper_style() -> None:
@@ -747,7 +755,7 @@ def plot_throughput_timeseries(
     phase boundary.
     """
     # Only show SP, S-STFQ, and FMVisor as requested
-    ALLOWED_METHODS = ["no_sharing_tpc", "stfq", "bfq"]
+    ALLOWED_METHODS = ["no_sharing_tpc", "stfq", "fmvisor_old", "bfq", "fmvisor"]
     methods = [m for m in METHOD_ORDER if m in method_dirs and m in ALLOWED_METHODS]
     if not methods:
         return
@@ -993,7 +1001,23 @@ def main() -> int:
     # Resolve per-scenario method dirs once so we can optionally pre-compute
     # shared y-limits before drawing (used for the results_t4 row layout).
     scenario_method_dirs: List[Tuple[str, str, float, float, Dict[str, Path]]] = []
-    for bfq_name, tpc_name, stfq_name, w_a, w_b, tag in WEIGHT_SCENARIOS:
+    if any(d.is_dir() and d.name.startswith("fmvisor_") for d in base.iterdir()):
+        # New layout (run.sh with FMVisor-Old / FMVisor arms): every weighted
+        # run dir is <arm>_<wA>_<wB>.
+        for _old, _tpc, _stfq, w_a, w_b, tag in WEIGHT_SCENARIOS:
+            r = f"{int(w_a)}_{int(w_b)}"
+            method_dirs = {}
+            for key, name in [("fmvisor", f"fmvisor_{r}"), ("fmvisor_old", f"fmvisor_old_{r}"),
+                              ("stfq", f"stfq_{r}"), ("no_sharing_tpc", f"no_sharing_tpc_{r}"),
+                              ("fcfs", "fcfs"), ("no_sharing", "no_sharing")]:
+                if (base / name / "latencies.csv").exists():
+                    method_dirs[key] = base / name
+                else:
+                    print(f"[Skip] {name}: no results — omitted for {tag}")
+            if method_dirs:
+                scenario_method_dirs.append((tag, f"fmvisor_{r}", w_a, w_b, method_dirs))
+    for bfq_name, tpc_name, stfq_name, w_a, w_b, tag in (
+            [] if scenario_method_dirs else WEIGHT_SCENARIOS):
         bfq_dir = base / bfq_name
         if not bfq_dir.exists():
             print(f"[Skip] {bfq_name}: dir not found")
@@ -1023,7 +1047,7 @@ def main() -> int:
     # overleaf without the awkward whitespace of three separately-saved
     # PDFs glued side-by-side. Individual per-scenario fairness PDFs are
     # still emitted for any other use.
-    is_row_layout = base.name == "results_t4"
+    is_row_layout = base.name.startswith("results_t4")
 
     if is_row_layout:
         plot_fairness_row(

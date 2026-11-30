@@ -631,6 +631,175 @@ class TokenSTFQPolicy:
             self._f[task] += n_tokens * self.decode_cost / self._weight(task)
 
 
+class BatchCostModel:
+    """Profiled backbone batch time base(b), in ms, for one backbone on one GPU.
+
+    Read from a planner/profiler CSV (combined_metrics_*.csv): rows matching
+    (backbone, device, tpc_count), median backbone_mean_ms per
+    inference_batch_size across tasks (backbone time does not depend on the
+    task's decoder). Between profiled sizes base(b) is interpolated linearly;
+    above the largest it grows at the largest size's per-request cost, so a
+    profile with only b=1 means base(b) = b * base(1), i.e. no amortization.
+    """
+
+    def __init__(self, batch_sizes: list[int], batch_ms: list[float], label: str = ""):
+        if not batch_sizes or len(batch_sizes) != len(batch_ms):
+            raise ValueError("BatchCostModel needs one batch time per batch size")
+        pts = sorted(zip(batch_sizes, batch_ms))
+        self.batch_sizes = [int(b) for b, _ in pts]
+        self.batch_ms_list = [float(ms) for _, ms in pts]
+        self.label = label
+
+    @classmethod
+    def from_csv(cls, path: str, backbone: str, device_name: str | None = None,
+                 tpc_count: int | None = None) -> "BatchCostModel":
+        import csv
+        import statistics
+
+        if device_name is None:
+            import os
+            import torch
+            dev = os.environ.get("CUDA_DEVICE") or "cuda:0"
+            device_name = torch.cuda.get_device_name(torch.device(dev))
+        with open(path, newline="") as f:
+            rows = [r for r in csv.DictReader(f)
+                    if r.get("backbone", "").strip() == backbone
+                    and r.get("device", "").strip() == device_name.strip()
+                    and r.get("backbone_mean_ms")]
+        if not rows:
+            raise ValueError(f"BFQ profile {path}: no rows for backbone={backbone!r} "
+                             f"device={device_name!r}")
+        tpcs = sorted({int(r["tpc_count"]) for r in rows if r.get("tpc_count")})
+        if tpc_count is None:
+            tpc_count = tpcs[-1] if tpcs else None   # full GPU = most TPCs profiled
+        if tpc_count is not None:
+            rows = [r for r in rows if r.get("tpc_count") and int(r["tpc_count"]) == tpc_count]
+            if not rows:
+                raise ValueError(f"BFQ profile {path}: backbone={backbone!r} device={device_name!r} "
+                                 f"has no rows for tpc_count={tpc_count} (profiled: {tpcs})")
+        by_b: Dict[int, list[float]] = {}
+        for r in rows:
+            by_b.setdefault(int(r["inference_batch_size"]), []).append(float(r["backbone_mean_ms"]))
+        sizes = sorted(by_b)
+        model = cls(sizes, [statistics.median(by_b[b]) for b in sizes],
+                    label=f"{backbone}/{device_name}/tpc={tpc_count}")
+        if len(sizes) == 1:
+            print(f"[BFQ] WARNING: profile for {model.label} has only batch size {sizes[0]}; "
+                  f"charging without amortization (base(b) = b x base({sizes[0]}))")
+        return model
+
+    def batch_ms(self, b: int) -> float:
+        """Profiled backbone time of a batch of b requests."""
+        bs, ms = self.batch_sizes, self.batch_ms_list
+        if b <= bs[0]:
+            return ms[0] * b / bs[0]
+        if b >= bs[-1]:
+            return ms[-1] * b / bs[-1]
+        for i in range(1, len(bs)):
+            if b <= bs[i]:
+                frac = (b - bs[i - 1]) / (bs[i] - bs[i - 1])
+                return ms[i - 1] + frac * (ms[i] - ms[i - 1])
+        return ms[-1]
+
+    def per_request_ms(self, b: int) -> float:
+        """Amortized service time of one request in a batch of b: base(b) / b."""
+        b = max(1, int(b))
+        return self.batch_ms(b) / b
+
+
+class BFQPolicy:
+    """Batch-aware Fair Queueing (BFQ) for request-level (non-LLM) backbones.
+
+    STFQ over tasks, charged with the profiled batch-amortized backbone cost.
+    Each task t has a finish tag F_t, the scheduler a virtual clock V:
+        pick       the ready task with the smallest start tag S_t = max(V, F_t)
+                   (ties rotate); V <- S_t
+        charge     F_t += l(b) / w_t for every request of t admitted to the
+                   batch, where l(b) = base(b) / b is the profiled backbone
+                   time per request at the batch's size b
+    A task with k_t requests in a batch is charged k_t * base(b) / b, so the
+    charges of one batch add up to its profiled backbone time. Charges are
+    final at dispatch: there is no start tag at enqueue and no correction
+    after execution (STFQPolicy does both). Task-side work (decoders) runs
+    outside the backbone and is not charged.
+
+    The batch size is known before picking: the policy is work-conserving, so
+    b = min(max_batch_size, shape-compatible requests queued). If the shape
+    rule ends the batch earlier, the charges are redone with the real size.
+
+    Weights follow STFQPolicy's convention (w = 1/rps from task_rates; 1.0
+    for a task without one).
+    """
+
+    def __init__(self, cost_model: BatchCostModel, weights: Dict[str, float] | None = None):
+        self.cost = cost_model
+        self._weights: Dict[str, float] = dict(weights or {})
+        self._f: Dict[str, float] = {}
+        self._v: float = 0.0
+        self._order: list[str] = []      # tasks in first-seen order, for tie rotation
+        self._rr: int = 0
+        # Profiled backbone ms charged per task (unweighted), for logging/plots.
+        self.service_ms: Dict[str, float] = {}
+
+    def set_weight(self, task: str, weight: float) -> None:
+        self._weights[task] = max(weight, 1e-6)
+
+    def _weight(self, task: str) -> float:
+        return max(self._weights.get(task, 1.0), 1e-9)
+
+    def finish_tags(self) -> Dict[str, float]:
+        return dict(self._f)
+
+    def select(self, queues: dict[str, deque], max_batch_size: int) -> list[RequestEnvelope]:
+        ready = [t for t, q in queues.items() if q]
+        if not ready or max_batch_size <= 0:
+            return []
+        for t in ready:
+            if t not in self._f:
+                self._f[t] = 0.0
+                self._order.append(t)
+        n = len(self._order)
+
+        def start(t: str) -> float:
+            return max(self._v, self._f[t])
+
+        def rank(t: str) -> int:
+            return (self._order.index(t) - self._rr) % n
+
+        # The first pick fixes the batch's shape; b counts what can join it.
+        first = min(ready, key=lambda t: (start(t), rank(t)))
+        ref_shape = _request_shape(queues[first][0])
+        compatible = sum(sum(1 for r in queues[t] if _request_shape(r) == ref_shape)
+                         for t in ready if _request_shape(queues[t][0]) == ref_shape)
+        b_est = max(1, min(max_batch_size, compatible))
+        c_est = self.cost.per_request_ms(b_est)
+
+        picked: list[RequestEnvelope] = []
+        k: Dict[str, int] = {}
+        while len(picked) < max_batch_size:
+            cand = [t for t, q in queues.items()
+                    if q and t in self._f and _request_shape(q[0]) == ref_shape]
+            if not cand:
+                break
+            t = min(cand, key=lambda c: (start(c), rank(c)))
+            s = start(t)
+            picked.append(queues[t].popleft())
+            k[t] = k.get(t, 0) + 1
+            self._v = s
+            self._rr = (self._order.index(t) + 1) % n
+            self._f[t] = s + c_est / self._weight(t)
+
+        # Shape rule ended the batch early: recharge at the real size.
+        b = len(picked)
+        c = self.cost.per_request_ms(b) if b else c_est
+        if b and b != b_est:
+            for t, kt in k.items():
+                self._f[t] += kt * (c - c_est) / self._weight(t)
+        for t, kt in k.items():
+            self.service_ms[t] = self.service_ms.get(t, 0.0) + kt * c
+        return picked
+
+
 class TenantQueues:
     """Holds one logical queue per task and exposes batch selection."""
 

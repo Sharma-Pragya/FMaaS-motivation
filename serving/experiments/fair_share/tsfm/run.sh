@@ -1,19 +1,56 @@
 #!/usr/bin/env bash
-# fair_share/tsfm — Three-phase priority experiment with phased victim load
+# fair_share/tsfm — Three-phase weighted fair-share experiment
 #
 # Both clients send Poisson open-loop. The aggressor stays near GPU capacity
-# the whole run; the victim's load varies (low → high → low). Victim is the
-# high-priority client (BFQ uses biased weights to favor it).
+# the whole run; the victim's load varies (low → high → low). The victim is
+# the higher-weight client (w_A : w_B = 1:1, 2:1, 3:1).
 #
 # Phase 1: aggressor near limit, victim quiet. Aggressor uses spare capacity.
-# Phase 2: victim ramps to near limit. Over-saturated; priority decides who wins.
+# Phase 2: victim ramps to near limit. Over-saturated; weights decide shares.
 # Phase 3: victim drops back. Aggressor reclaims capacity.
 #
-# Only BFQ exposes a priority knob; fcfs/stfq/no_sharing/no_sharing_tpc treat
-# both clients equally (no operator-controlled differentiation).
+# Arms — same setup as experiments/sharing_benefit/tpc (every arm stages
+# inputs on the GPU, --staging gpu; max batch 32, batch wait 0 ms; 15 s
+# closed-loop warmup; one trace shared by all arms):
 #
-# Run from serving/:
+#   run dir                 paper          servers           --isolation-mode  policy  batch  worker
+#   no_sharing              BE             2                 shared            fifo    32     inline
+#   no_sharing_tpc_<a>_<b>  SP             2, TPCs a:b       shared            fifo    32     inline
+#   fcfs                    S-BE           1                 shared            fifo    32     threaded
+#   stfq_<a>_<b>            S-STFQ         1                 shared            stfq    1      threaded
+#   fmvisor_old_<a>_<b>     FMVisor-Old    1                 shared            stfq    32     threaded
+#   fmvisor_<a>_<b>         FMVisor        1                 process           bfq     32     task processes
+#
+# <a>_<b> is the weight ratio w_A:w_B (victim:aggressor). Weights reach the
+# server through --task-rates (w = 1/rps): w_A:w_B = a:b is passed as
+# "victim:b,aggressor:a". BE and S-BE ignore weights and run once.
+# FMVisor-Old is the previous FMVisor arm (request-level STFQPolicy, unit cost
+# per request, corrected by the measured batch time, one process); FMVisor is
+# the new one (BFQ charged with the profiled amortized backbone cost, task
+# processes). BFQ reads its cost curve from BFQ_PROFILE (planner/profiler).
+#
+# Finished runs (latencies.csv present) are skipped, so rerunning resumes.
+#
+# Run from anywhere:
 #   bash experiments/fair_share/tsfm/run.sh
+#   CONDITIONS=fmvisor,fmvisor_old WEIGHT_RATIOS=3:1 bash experiments/fair_share/tsfm/run.sh
+#
+# Environment variables (all optional):
+#   BACKBONE            momentlarge
+#   VICTIM_TASK         ecgclass
+#   AGGRESSOR_TASK      gestureclass
+#   VICTIM_RPS_PHASES   5,60,5
+#   AGGRESSOR_RPS_PHASES 60,60,60
+#   PHASE_DURATIONS     60,60,60
+#   WEIGHT_RATIOS       1:1,2:1,3:1
+#   CONDITIONS          (empty = all) no_sharing,no_sharing_tpc,fcfs,stfq,fmvisor_old,fmvisor
+#   MAX_BATCH_SIZE      32
+#   MAX_BATCH_WAIT_MS   0
+#   WARMUP_BURST_SECS   15
+#   BFQ_PROFILE         planner/profiler/combined_metrics_t4_bfq.csv
+#   FM_SLOTS, FM_BACKLOG_CAP   fmvisor slots / CPU backlog per task (server defaults)
+#   RESULTS_BASE        experiments/fair_share/tsfm/results_<gpu>_bfq
+#   CONDA_ENV fmtk, CUDA_DEVICE cuda:0, DEVICE_PORT 8000, TPC_MODE libsmctrl
 
 set -euo pipefail
 
@@ -53,69 +90,6 @@ fi
 
 export PYTHONPATH="${FMTK_DIR}/src:${FMAAS_DIR}:${PYTHONPATH:-}"
 
-DEVICE_PORT="${DEVICE_PORT:-8000}"
-CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
-BACKBONE="${BACKBONE:-momentlarge}"
-VICTIM_TASK="${VICTIM_TASK:-ecgclass}"
-AGGRESSOR_TASK="${AGGRESSOR_TASK:-gestureclass}"
-
-# Three-phase priority experiment (10s each, 30s total):
-#   Phase 1: aggressor near system limit, victim very low load.
-#   Phase 2: victim ramps near system limit (aggressor stays high → over-saturation).
-#   Phase 3: victim drops back to low load.
-# Victim is the high-priority client throughout. Under BFQ, weights bias
-# scheduling toward victim; aggressor gets reclaimed capacity in phases 1 & 3.
-VICTIM_RPS_PHASES="${VICTIM_RPS_PHASES:-5,60,5}"
-AGGRESSOR_RPS_PHASES="${AGGRESSOR_RPS_PHASES:-60,60,60}"
-PHASE_DURATIONS="${PHASE_DURATIONS:-60,60,60}"
-
-# VICTIM_RPS_PHASES="${VICTIM_RPS_PHASES:-5,500,5}"
-# AGGRESSOR_RPS_PHASES="${AGGRESSOR_RPS_PHASES:-60,60,60}"
-# PHASE_DURATIONS="${PHASE_DURATIONS:-60,60,60}"
-
-# VICTIM_RPS kept as a fallback constant for backward compat; ignored when
-# VICTIM_RPS_PHASES is set.
-VICTIM_RPS="${VICTIM_RPS:-5}"
-
-# Sharing runs: "scheduler  batch_size  batch_wait_ms  run_name  [task_rates_override]"
-# task_rates_override is fed verbatim to --task-rates. The scheduler computes
-# weight = 1/rps internally; STFQ then advances virtual finish time by 1/weight,
-# so a LOW rps value yields HIGH weight (more slots). For each BFQ variant
-# we set A's rps=1 and B's rps={1,2,3}, giving W_A:W_B = 1:1, 2:1, 3:1.
-#
-# fcfs_nobatch (FIFO scheduler, batch=1) is included to isolate the cost
-# of batching from the cost of scheduling in the throughput/latency plots.
-RUNS=(
-    # "fifo  32  0  fcfs            "
-    # "fifo  1  0  fcfs_nobatch    "
-    "stfq  1  0  stfq_1_1           ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:1"
-    "stfq  1  0  stfq_1_2            ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:2"
-    "stfq  1  0  stfq_1_3           ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:3"
-    # "stfq  32  0  bfq_1_1         ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:1"
-    # "stfq  32  0  bfq_2_1         ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:2"
-    # "stfq  32  0  bfq_3_1         ${VICTIM_TASK}:1,${AGGRESSOR_TASK}:3"
-)
-
-# No-sharing TPC runs: victim and aggressor each get their own TPC-partitioned server.
-# TPCs are split proportionally to the weight ratio (weight_a : weight_b).
-# Format: "batch_size  batch_wait_ms  run_name  weight_a  weight_b"
-NO_SHARING_TPC_RUNS=(
-    # "32  0  no_sharing_tpc_1_1  1  1"
-    # "32  0  no_sharing_tpc_2_1  2  1"
-    # "32  0  no_sharing_tpc_3_1  3  1"
-)
-TPC_MODE="${TPC_MODE:-libsmctrl}"
-
-# No-sharing runs: victim and aggressor each get their own device server on
-# the same GPU (no TPC partitioning — process-level isolation only).
-# Format: "batch_size  batch_wait_ms  run_name"
-NO_SHARING_RUNS=(
-    # "32  0  no_sharing"
-)
-
-RESULTS_BASE="${RESULTS_BASE:-experiments/fair_share/tsfm/results_t4}"
-DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-5}"
-
 if command -v conda &> /dev/null; then
     CONDA_ENV="${CONDA_ENV:-fmtk}"
     # --no-capture-output is required so the device server's stdout/stderr
@@ -125,6 +99,47 @@ if command -v conda &> /dev/null; then
     PYTHON="${PYTHON:-conda run --no-capture-output -n ${CONDA_ENV} python}"
 else
     PYTHON="${PYTHON:-python}"
+fi
+
+# ---------------------------------------------------------------------------
+# Experiment configuration
+# ---------------------------------------------------------------------------
+DEVICE_PORT="${DEVICE_PORT:-8000}"
+CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
+BACKBONE="${BACKBONE:-momentlarge}"
+VICTIM_TASK="${VICTIM_TASK:-ecgclass}"
+AGGRESSOR_TASK="${AGGRESSOR_TASK:-gestureclass}"
+
+VICTIM_RPS_PHASES="${VICTIM_RPS_PHASES:-5,60,5}"
+AGGRESSOR_RPS_PHASES="${AGGRESSOR_RPS_PHASES:-60,60,60}"
+PHASE_DURATIONS="${PHASE_DURATIONS:-60,60,60}"
+
+WEIGHT_RATIOS="${WEIGHT_RATIOS:-1:1,2:1,3:1}"
+CONDITIONS="${CONDITIONS:-no_sharing,no_sharing_tpc,fcfs,stfq,fmvisor_old,fmvisor}"
+
+MAX_BATCH_SIZE="${MAX_BATCH_SIZE:-32}"
+MAX_BATCH_WAIT_MS="${MAX_BATCH_WAIT_MS:-0}"
+WARMUP_BURST_SECS="${WARMUP_BURST_SECS:-15}"
+TPC_MODE="${TPC_MODE:-libsmctrl}"
+BFQ_PROFILE="${BFQ_PROFILE:-planner/profiler/combined_metrics_t4_bfq.csv}"
+[[ "$BFQ_PROFILE" = /* ]] || BFQ_PROFILE="$SERVING_DIR/$BFQ_PROFILE"
+FM_SLOTS="${FM_SLOTS:-}"
+FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-}"
+DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-5}"
+
+if [[ -z "${RESULTS_BASE:-}" ]]; then
+    # GPU tag from the device name, as sharing_benefit/tpc: "Tesla T4" -> t4
+    _gpu_idx="${CUDA_DEVICE##*:}"
+    _gpu_name=$(nvidia-smi -i "$_gpu_idx" --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)
+    case "$_gpu_name" in
+        *T4*)   GPU_TAG=t4 ;;
+        *A10*)  GPU_TAG=a10 ;;
+        *L40S*) GPU_TAG=l40s ;;
+        *L4*)   GPU_TAG=l4 ;;
+        *A2*)   GPU_TAG=a2 ;;
+        *)      GPU_TAG=$(echo "${_gpu_name:-gpu}" | awk '{print tolower($NF)}') ;;
+    esac
+    RESULTS_BASE="experiments/fair_share/tsfm/results_${GPU_TAG}_bfq"
 fi
 
 # ---------------------------------------------------------------------------
@@ -151,14 +166,30 @@ TOTAL_DURATION=0
 for d in "${DURATION_LIST[@]}"; do
     TOTAL_DURATION=$(( TOTAL_DURATION + d ))
 done
-
 PHASE_DURATIONS_CSV=$(IFS=','; echo "${DURATION_LIST[*]}")
+
+IFS=',' read -ra COND_LIST <<< "$CONDITIONS"
+IFS=',' read -ra RATIO_LIST <<< "$WEIGHT_RATIOS"
+
+want() {   # want CONDITION -> true if CONDITION is in CONDITIONS
+    local c
+    for c in "${COND_LIST[@]}"; do
+        if [[ "$c" == "$1" ]]; then return 0; fi
+    done
+    return 1
+}
+
+if want fmvisor && [[ ! -f "$BFQ_PROFILE" ]]; then
+    echo "ERROR: BFQ_PROFILE not found: $BFQ_PROFILE (needed by the fmvisor arm)" >&2
+    exit 1
+fi
 
 LOG_DIR="${RESULTS_BASE}/logs"
 mkdir -p "$LOG_DIR"
+abs_results="$(realpath "$RESULTS_BASE")"
+TRACE_FILE="${RESULTS_BASE}/trace.json"   # one trace, replayed by every arm
 
 CONFIG_FILE="$RESULTS_BASE/config.txt"
-mkdir -p "$(dirname "$CONFIG_FILE")"
 {
     echo "Experiment config - $(date)"
     echo "Backbone: $BACKBONE"
@@ -170,34 +201,19 @@ mkdir -p "$(dirname "$CONFIG_FILE")"
         echo "  Phase $(( i+1 )) (${DURATION_LIST[$i]}s): A @ ${_VRPS[$i]} rps, B @ ${AGGRESSOR_RPS_LIST[$i]} rps"
     done
     echo "Total duration: ${TOTAL_DURATION}s"
-    echo "Sharing runs:"
-    for run in "${RUNS[@]}"; do
-        read -r sched bsize bwait rname rates <<< "$run"
-        echo "  $rname: scheduler=$sched batch_size=$bsize batch_wait_ms=$bwait${rates:+ rates=$rates}"
-    done
-    echo "No-sharing TPC runs: ${NO_SHARING_TPC_RUNS[*]} (tpc_mode=$TPC_MODE)"
-    echo "No-sharing runs: ${NO_SHARING_RUNS[*]}"
+    echo "Conditions: $CONDITIONS"
+    echo "Weight ratios (A:B): $WEIGHT_RATIOS"
+    echo "Max batch: $MAX_BATCH_SIZE  batch wait: ${MAX_BATCH_WAIT_MS}ms  staging: gpu"
+    echo "Warmup burst: ${WARMUP_BURST_SECS}s"
+    echo "TPC mode: $TPC_MODE"
+    echo "BFQ profile: $BFQ_PROFILE"
+    echo "FMVisor slots/task: ${FM_SLOTS:-default}  backlog: ${FM_BACKLOG_CAP:-default}"
     echo "Results base: $RESULTS_BASE"
 } > "$CONFIG_FILE"
 
 echo "================================================================"
-echo "  fair_share/tsfm — saturation experiment"
-echo "  Backbone     : $BACKBONE"
-echo "  Client A (priority/victim): $VICTIM_TASK"
-echo "  Client B (other/aggressor): $AGGRESSOR_TASK"
-IFS=',' read -ra _VRPS <<< "$VICTIM_RPS_PHASES"
-for (( i=0; i<NUM_PHASES; i++ )); do
-    echo "  Phase $(( i+1 )) (${DURATION_LIST[$i]}s): A @ ${_VRPS[$i]} rps, B @ ${AGGRESSOR_RPS_LIST[$i]} rps"
-done
-echo "  Total        : ${TOTAL_DURATION}s"
-echo "  Sharing runs :"
-for run in "${RUNS[@]}"; do
-    read -r sched bsize bwait rname rates <<< "$run"
-    echo "    $rname: scheduler=$sched batch_size=$bsize batch_wait_ms=$bwait${rates:+ rates=$rates}"
-done
-echo "  No-sharing TPC runs: ${NO_SHARING_TPC_RUNS[*]} (tpc_mode=$TPC_MODE)"
-echo "  No-sharing runs    : ${NO_SHARING_RUNS[*]}"
-echo "  Results base : $RESULTS_BASE"
+echo "  fair_share/tsfm — weighted fair-share experiment"
+sed 's/^/  /' "$CONFIG_FILE"
 echo "================================================================"
 
 # ---------------------------------------------------------------------------
@@ -236,58 +252,42 @@ stop_devices() {
 }
 trap 'stop_devices' EXIT
 
-# start_shared_device SCHEDULER BATCH_SIZE BATCH_WAIT LOG [RATES_OVERRIDE]
-# RATES_OVERRIDE (optional): full --task-rates string. If empty, defaults to
-# equal weights (both tasks at VICTIM_RPS). The scheduler uses 1/rps as the
-# task weight, so passing skewed rates lets us bias scheduling priority
-# (e.g. for bfq_priority).
-start_shared_device() {
-    local scheduler="$1" batch_size="$2" batch_wait="$3" log="$4"
-    local rates_override="${5:-}"
-    local task_rates
-    if [[ -n "$rates_override" ]]; then
-        task_rates="$rates_override"
-    else
-        task_rates="${VICTIM_TASK}:${VICTIM_RPS},${AGGRESSOR_TASK}:${VICTIM_RPS}"
+# start_device PORT SCHEDULER BATCH_SIZE TASK_RATES WORKER_MODE ISOLATION_MODE LOG [TPC_PARTITION]
+# Every server stages inputs on the GPU (--staging gpu), as sharing_benefit/tpc.
+start_device() {
+    local port="$1" scheduler="$2" batch_size="$3" task_rates="$4"
+    local worker_mode="$5" isolation_mode="$6" log="$7" tpc_partition="${8:-}"
+
+    pkill -f "device/main.py.*--port ${port}" 2>/dev/null || true
+    sleep 1
+
+    local extra=()
+    if [[ -n "$tpc_partition" ]]; then
+        # shellcheck disable=SC2206
+        extra+=(--tpc-mode "$TPC_MODE" --tpc-partition $tpc_partition)
     fi
-    pkill -f "device/main.py.*--port ${DEVICE_PORT}" 2>/dev/null || true
-    pkill -f "fair_share/tsfm/run.py" 2>/dev/null || true
-    sleep 1
-    echo "[run.sh] Starting device server (scheduler=$scheduler, bsize=$batch_size, bwait=${batch_wait}ms, rates=$task_rates)..."
-    $PYTHON -u "$SERVING_DIR/device/main.py" \
-        --port              "$DEVICE_PORT"  \
-        --runtime-type      pytorch         \
-        --cuda              "$CUDA_DEVICE"  \
-        --scheduler-policy  "$scheduler"    \
-        --max-batch-wait-ms "$batch_wait"   \
-        --task-rates        "$task_rates"   \
-        --max-batch-size    "$batch_size"   \
-        > "$log" 2>&1 &
-    DEVICE_PIDS+=("$!")
-    ACTIVE_PORTS+=("$DEVICE_PORT")
-    echo "[run.sh] Device PID=$!  log=$log"
-    echo "[run.sh] Waiting ${DEVICE_STARTUP_WAIT}s for server to be ready..."
-    sleep "$DEVICE_STARTUP_WAIT"
-}
+    if [[ "$isolation_mode" == process ]]; then
+        if [[ -n "$FM_SLOTS" ]]; then extra+=(--slots-per-task "$FM_SLOTS"); fi
+        if [[ -n "$FM_BACKLOG_CAP" ]]; then extra+=(--task-backlog-cap "$FM_BACKLOG_CAP"); fi
+    fi
+    if [[ "$scheduler" == bfq ]]; then
+        extra+=(--bfq-profile "$BFQ_PROFILE" --bfq-backbone "$BACKBONE")
+    fi
 
-# start_tpc_device PORT TASK TPC_PARTITION BATCH_SIZE BATCH_WAIT LOG
-start_tpc_device() {
-    local port="$1" task="$2" tpc_partition="$3" batch_size="$4" batch_wait="$5" log="$6"
-    local task_rates="${task}:${VICTIM_RPS}"
-    pkill -f "device/main.py.*--port ${port}" 2>/dev/null || true
-    sleep 1
-    echo "[run.sh] Starting TPC device: port=$port task=$task tpcs=[$tpc_partition] bsize=$batch_size bwait=${batch_wait}ms" >&2
+    echo "[run.sh] Starting device port=$port scheduler=$scheduler bsize=$batch_size" \
+         "isolation=$isolation_mode worker=$worker_mode rates=$task_rates${tpc_partition:+ tpcs=[$tpc_partition]}" >&2
     $PYTHON -u "$SERVING_DIR/device/main.py" \
-        --port              "$port"          \
-        --runtime-type      pytorch          \
-        --cuda              "$CUDA_DEVICE"   \
-        --scheduler-policy  fifo             \
-        --max-batch-wait-ms "$batch_wait"    \
-        --task-rates        "$task_rates"    \
-        --max-batch-size    "$batch_size"    \
-        --tpc-mode          "$TPC_MODE"      \
-        --tpc-partition     $tpc_partition    \
-        --worker-mode       inline            \
+        --port              "$port"              \
+        --runtime-type      pytorch              \
+        --cuda              "$CUDA_DEVICE"       \
+        --scheduler-policy  "$scheduler"         \
+        --max-batch-size    "$batch_size"        \
+        --max-batch-wait-ms "$MAX_BATCH_WAIT_MS" \
+        --task-rates        "$task_rates"        \
+        --worker-mode       "$worker_mode"       \
+        --isolation-mode    "$isolation_mode"    \
+        --staging           gpu                  \
+        ${extra[@]+"${extra[@]}"} \
         > "$log" 2>&1 &
     local pid=$!
     DEVICE_PIDS+=("$pid")
@@ -296,169 +296,148 @@ start_tpc_device() {
     sleep "$DEVICE_STARTUP_WAIT"
 }
 
-# start_isolated_device PORT TASK BATCH_SIZE BATCH_WAIT LOG
-#   Starts a device server for a single task (no TPC partitioning).
-start_isolated_device() {
-    local port="$1" task="$2" batch_size="$3" batch_wait="$4" log="$5"
-    local task_rates="${task}:${VICTIM_RPS}"
-    pkill -f "device/main.py.*--port ${port}" 2>/dev/null || true
-    sleep 1
-    echo "[run.sh] Starting isolated device: port=$port task=$task bsize=$batch_size bwait=${batch_wait}ms" >&2
-    $PYTHON -u "$SERVING_DIR/device/main.py" \
-        --port              "$port"          \
-        --runtime-type      pytorch          \
-        --cuda              "$CUDA_DEVICE"   \
-        --scheduler-policy  fifo             \
-        --max-batch-wait-ms "$batch_wait"    \
-        --task-rates        "$task_rates"    \
-        --max-batch-size    "$batch_size"    \
-        --worker-mode       inline            \
-        > "$log" 2>&1 &
-    local pid=$!
-    DEVICE_PIDS+=("$pid")
-    ACTIVE_PORTS+=("$port")
-    echo "[run.sh] PID=$pid  log=$log" >&2
-    sleep "$DEVICE_STARTUP_WAIT"
-}
-
-# ---------------------------------------------------------------------------
-# Sharing runs — single device server for both tasks
-# ---------------------------------------------------------------------------
-TOTAL=${#RUNS[@]}
-IDX=0
-
-for run in "${RUNS[@]}"; do
-    read -r SCHEDULER BATCH_SIZE BATCH_WAIT RUN_NAME RATES_OVERRIDE <<< "$run"
-    IDX=$(( IDX + 1 ))
-    EXP_DIR="${RESULTS_BASE}/${RUN_NAME}"
-    DEVICE_LOG="$LOG_DIR/device_${RUN_NAME}.log"
-
-    echo ""
-    echo "================================================================"
-    echo "  [$IDX/$TOTAL] $RUN_NAME  (scheduler=$SCHEDULER, bsize=$BATCH_SIZE, bwait=${BATCH_WAIT}ms${RATES_OVERRIDE:+, rates=$RATES_OVERRIDE})"
-    echo "  Results: $EXP_DIR"
-    echo "================================================================"
-
-    start_shared_device "$SCHEDULER" "$BATCH_SIZE" "$BATCH_WAIT" "$DEVICE_LOG" "$RATES_OVERRIDE"
-
+# run_client RUN_NAME CONDITION_LABEL URL_ARGS...
+run_client() {
+    local run_name="$1" label="$2"; shift 2
     $PYTHON -u experiments/fair_share/tsfm/run.py \
-        --device-url            "localhost:${DEVICE_PORT}"   \
-        --backbone              "$BACKBONE"                  \
-        --victim-task           "$VICTIM_TASK"               \
-        --aggressor-task        "$AGGRESSOR_TASK"            \
-        --victim-rps            "$VICTIM_RPS"                \
-        --victim-rps-phases     "$VICTIM_RPS_PHASES"         \
-        --aggressor-rps-phases  "$AGGRESSOR_RPS_PHASES"      \
-        --phase-durations       "$PHASE_DURATIONS_CSV"       \
-        --scheduler-policy      "$SCHEDULER"                 \
-        --exp-dir               "$EXP_DIR"                   \
-    || echo "[run.sh] WARNING: run.py failed for $RUN_NAME — continuing"
+        --backbone              "$BACKBONE"               \
+        --victim-task           "$VICTIM_TASK"            \
+        --aggressor-task        "$AGGRESSOR_TASK"         \
+        --victim-rps-phases     "$VICTIM_RPS_PHASES"      \
+        --aggressor-rps-phases  "$AGGRESSOR_RPS_PHASES"   \
+        --phase-durations       "$PHASE_DURATIONS_CSV"    \
+        --condition             "$label"                  \
+        --warmup-burst-secs     "$WARMUP_BURST_SECS"      \
+        --trace-file            "$TRACE_FILE"             \
+        --exp-dir               "${RESULTS_BASE}/${run_name}" \
+        "$@" \
+    || echo "[run.sh] WARNING: run.py failed for $run_name — continuing"
+}
 
-    stop_devices
-done
+write_run_config() {   # write_run_config RUN_NAME KEY=VALUE...
+    local run_name="$1"; shift
+    local out="${RESULTS_BASE}/${run_name}/run_config.json"
+    mkdir -p "$(dirname "$out")"
+    {
+        echo "{"
+        echo "  \"run\": \"${run_name}\","
+        echo "  \"backbone\": \"${BACKBONE}\","
+        echo "  \"victim_task\": \"${VICTIM_TASK}\","
+        echo "  \"aggressor_task\": \"${AGGRESSOR_TASK}\","
+        echo "  \"victim_rps_phases\": \"${VICTIM_RPS_PHASES}\","
+        echo "  \"aggressor_rps_phases\": \"${AGGRESSOR_RPS_PHASES}\","
+        echo "  \"phase_durations\": \"${PHASE_DURATIONS_CSV}\","
+        echo "  \"max_batch_wait_ms\": ${MAX_BATCH_WAIT_MS},"
+        echo "  \"staging\": \"gpu\","
+        echo "  \"warmup_burst_secs\": ${WARMUP_BURST_SECS},"
+        local kv
+        for kv in "$@"; do
+            echo "  \"${kv%%=*}\": \"${kv#*=}\","
+        done
+        echo "  \"cuda_device\": \"${CUDA_DEVICE}\""
+        echo "}"
+    } > "$out"
+}
 
-# ---------------------------------------------------------------------------
-# No-sharing TPC runs — each task gets its own TPC-partitioned device server
-# ---------------------------------------------------------------------------
-for run in "${NO_SHARING_TPC_RUNS[@]}"; do
-    read -r BATCH_SIZE BATCH_WAIT RUN_NAME WEIGHT_A WEIGHT_B <<< "$run"
-    EXP_DIR="${RESULTS_BASE}/${RUN_NAME}"
+done_already() {   # done_already RUN_NAME
+    if [[ -f "${RESULTS_BASE}/$1/latencies.csv" ]]; then
+        echo "[run.sh] Skipping $1 — results already exist"
+        return 0
+    fi
+    return 1
+}
 
+banner() {
     echo ""
     echo "================================================================"
-    echo "  $RUN_NAME  (TPC-isolated, 2 servers, tpc_mode=$TPC_MODE, bsize=$BATCH_SIZE, bwait=${BATCH_WAIT}ms, weights=${WEIGHT_A}:${WEIGHT_B})"
-    echo "  Results: $EXP_DIR"
+    echo "  $*"
     echo "================================================================"
+}
 
+# ---------------------------------------------------------------------------
+# Shared-backbone arm: one server for both tasks
+#   run_shared RUN_NAME LABEL SCHEDULER BATCH WORKER ISOLATION TASK_RATES
+# ---------------------------------------------------------------------------
+run_shared() {
+    local run_name="$1" label="$2" scheduler="$3" bsize="$4" worker="$5" isolation="$6" rates="$7"
+    banner "$run_name  ($label: scheduler=$scheduler bsize=$bsize isolation=$isolation worker=$worker rates=$rates)"
+    if done_already "$run_name"; then return 0; fi
     stop_devices
-    DEVICE_PIDS=()
-    ACTIVE_PORTS=()
+    start_device "$DEVICE_PORT" "$scheduler" "$bsize" "$rates" "$worker" "$isolation" \
+                 "$LOG_DIR/device_${run_name}.log"
+    run_client "$run_name" "$label" --device-url "localhost:${DEVICE_PORT}"
+    write_run_config "$run_name" "condition=$label" "scheduler=$scheduler" "max_batch_size=$bsize" \
+                     "isolation_mode=$isolation" "worker_mode=$worker" "task_rates=$rates" \
+                     "bfq_profile=$([[ "$scheduler" == bfq ]] && echo "$BFQ_PROFILE")"
+    stop_devices
+}
 
-    TOTAL_TPCS=$($PYTHON -c "
+# ---------------------------------------------------------------------------
+# No-sharing arm: one server per task, optional TPC partition per task
+#   run_no_sharing RUN_NAME LABEL [VICTIM_TPCS AGGRESSOR_TPCS]
+# ---------------------------------------------------------------------------
+run_no_sharing() {
+    local run_name="$1" label="$2" v_tpcs="${3:-}" a_tpcs="${4:-}"
+    banner "$run_name  ($label: 2 servers${v_tpcs:+, tpcs A=[$v_tpcs] B=[$a_tpcs]})"
+    if done_already "$run_name"; then return 0; fi
+    stop_devices
+    local v_port="$DEVICE_PORT" a_port=$((DEVICE_PORT + 1))
+    start_device "$v_port" fifo "$MAX_BATCH_SIZE" "${VICTIM_TASK}:1" inline shared \
+                 "$LOG_DIR/device_${run_name}_victim.log" "$v_tpcs"
+    start_device "$a_port" fifo "$MAX_BATCH_SIZE" "${AGGRESSOR_TASK}:1" inline shared \
+                 "$LOG_DIR/device_${run_name}_aggressor.log" "$a_tpcs"
+    run_client "$run_name" "$label" \
+        --victim-url "localhost:${v_port}" --aggressor-url "localhost:${a_port}"
+    write_run_config "$run_name" "condition=$label" "scheduler=fifo" "max_batch_size=$MAX_BATCH_SIZE" \
+                     "isolation_mode=shared" "worker_mode=inline" \
+                     "victim_tpcs=$v_tpcs" "aggressor_tpcs=$a_tpcs" "tpc_mode=$([[ -n "$v_tpcs" ]] && echo "$TPC_MODE" || echo none)"
+    stop_devices
+}
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+# Weight-agnostic arms: once.
+if want no_sharing; then run_no_sharing no_sharing BE; fi
+if want fcfs; then
+    run_shared fcfs S-BE fifo "$MAX_BATCH_SIZE" threaded shared "${VICTIM_TASK}:1,${AGGRESSOR_TASK}:1"
+fi
+
+# Weighted arms: once per ratio.
+TOTAL_TPCS=""
+for ratio in "${RATIO_LIST[@]}"; do
+    WA="${ratio%%:*}"; WB="${ratio##*:}"
+    tag="${WA}_${WB}"
+    # w = 1/rps: w_A:w_B = WA:WB  <=>  rps_A:rps_B = WB:WA
+    rates="${VICTIM_TASK}:${WB},${AGGRESSOR_TASK}:${WA}"
+
+    if want no_sharing_tpc; then
+        if [[ -z "$TOTAL_TPCS" ]]; then
+            TOTAL_TPCS=$($PYTHON -c "
 import torch
-sm = torch.cuda.get_device_properties('${CUDA_DEVICE}').multi_processor_count
-print(sm // 2)
+print(torch.cuda.get_device_properties('${CUDA_DEVICE}').multi_processor_count // 2)
 ")
-    echo "[run.sh] Total TPCs on GPU: $TOTAL_TPCS"
-
-    WEIGHT_TOTAL=$((WEIGHT_A + WEIGHT_B))
-    VICTIM_TPC_COUNT=$(( TOTAL_TPCS * WEIGHT_A / WEIGHT_TOTAL ))
-    # Guarantee each side gets at least 1 TPC.
-    if [[ $VICTIM_TPC_COUNT -le 0 ]]; then VICTIM_TPC_COUNT=1; fi
-    if [[ $VICTIM_TPC_COUNT -ge $TOTAL_TPCS ]]; then VICTIM_TPC_COUNT=$(( TOTAL_TPCS - 1 )); fi
-    AGGRESSOR_TPC_COUNT=$(( TOTAL_TPCS - VICTIM_TPC_COUNT ))
-
-    VICTIM_TPCS=$(seq -s ' ' 0 $((VICTIM_TPC_COUNT - 1)))
-    AGGRESSOR_TPCS=$(seq -s ' ' "$VICTIM_TPC_COUNT" $((TOTAL_TPCS - 1)))
-
-    VICTIM_PORT="$DEVICE_PORT"
-    AGGRESSOR_PORT=$((DEVICE_PORT + 1))
-
-    echo "[run.sh] Victim:     port=$VICTIM_PORT     task=$VICTIM_TASK     tpcs=[$VICTIM_TPCS]"
-    echo "[run.sh] Aggressor:  port=$AGGRESSOR_PORT  task=$AGGRESSOR_TASK  tpcs=[$AGGRESSOR_TPCS]"
-
-    start_tpc_device "$VICTIM_PORT"    "$VICTIM_TASK"    "$VICTIM_TPCS"    "$BATCH_SIZE" "$BATCH_WAIT" "$LOG_DIR/device_${RUN_NAME}_victim.log"
-    start_tpc_device "$AGGRESSOR_PORT" "$AGGRESSOR_TASK" "$AGGRESSOR_TPCS" "$BATCH_SIZE" "$BATCH_WAIT" "$LOG_DIR/device_${RUN_NAME}_aggressor.log"
-
-    $PYTHON -u experiments/fair_share/tsfm/run.py \
-        --victim-url            "localhost:${VICTIM_PORT}"      \
-        --aggressor-url         "localhost:${AGGRESSOR_PORT}"   \
-        --backbone              "$BACKBONE"                     \
-        --victim-task           "$VICTIM_TASK"                  \
-        --aggressor-task        "$AGGRESSOR_TASK"               \
-        --victim-rps            "$VICTIM_RPS"                   \
-        --victim-rps-phases     "$VICTIM_RPS_PHASES"            \
-        --aggressor-rps-phases  "$AGGRESSOR_RPS_PHASES"         \
-        --phase-durations       "$PHASE_DURATIONS_CSV"          \
-        --scheduler-policy      "fifo"                          \
-        --exp-dir               "$EXP_DIR"                      \
-    || echo "[run.sh] WARNING: run.py failed for $RUN_NAME — continuing"
-
-    stop_devices
-done
-
-# ---------------------------------------------------------------------------
-# No-sharing runs — each task gets its own device server (no TPC partitioning)
-# ---------------------------------------------------------------------------
-for run in "${NO_SHARING_RUNS[@]}"; do
-    read -r BATCH_SIZE BATCH_WAIT RUN_NAME <<< "$run"
-    EXP_DIR="${RESULTS_BASE}/${RUN_NAME}"
-
-    echo ""
-    echo "================================================================"
-    echo "  $RUN_NAME  (process-isolated, 2 servers, no TPC partition, bsize=$BATCH_SIZE, bwait=${BATCH_WAIT}ms)"
-    echo "  Results: $EXP_DIR"
-    echo "================================================================"
-
-    stop_devices
-    DEVICE_PIDS=()
-    ACTIVE_PORTS=()
-
-    VICTIM_PORT="$DEVICE_PORT"
-    AGGRESSOR_PORT=$((DEVICE_PORT + 1))
-
-    echo "[run.sh] Victim:     port=$VICTIM_PORT     task=$VICTIM_TASK"
-    echo "[run.sh] Aggressor:  port=$AGGRESSOR_PORT  task=$AGGRESSOR_TASK"
-
-    start_isolated_device "$VICTIM_PORT"    "$VICTIM_TASK"    "$BATCH_SIZE" "$BATCH_WAIT" "$LOG_DIR/device_${RUN_NAME}_victim.log"
-    start_isolated_device "$AGGRESSOR_PORT" "$AGGRESSOR_TASK" "$BATCH_SIZE" "$BATCH_WAIT" "$LOG_DIR/device_${RUN_NAME}_aggressor.log"
-
-    $PYTHON -u experiments/fair_share/tsfm/run.py \
-        --victim-url            "localhost:${VICTIM_PORT}"      \
-        --aggressor-url         "localhost:${AGGRESSOR_PORT}"   \
-        --backbone              "$BACKBONE"                     \
-        --victim-task           "$VICTIM_TASK"                  \
-        --aggressor-task        "$AGGRESSOR_TASK"               \
-        --victim-rps            "$VICTIM_RPS"                   \
-        --victim-rps-phases     "$VICTIM_RPS_PHASES"            \
-        --aggressor-rps-phases  "$AGGRESSOR_RPS_PHASES"         \
-        --phase-durations       "$PHASE_DURATIONS_CSV"          \
-        --scheduler-policy      "fifo"                          \
-        --exp-dir               "$EXP_DIR"                      \
-    || echo "[run.sh] WARNING: run.py failed for $RUN_NAME — continuing"
-
-    stop_devices
+            echo "[run.sh] Total TPCs on GPU: $TOTAL_TPCS"
+        fi
+        # TPCs split in proportion to the weights; each side gets >= 1.
+        V_TPC=$(( TOTAL_TPCS * WA / (WA + WB) ))
+        if (( V_TPC <= 0 )); then V_TPC=1; fi
+        if (( V_TPC >= TOTAL_TPCS )); then V_TPC=$(( TOTAL_TPCS - 1 )); fi
+        V_TPCS=$(seq -s ' ' 0 $((V_TPC - 1)))
+        A_TPCS=$(seq -s ' ' "$V_TPC" $((TOTAL_TPCS - 1)))
+        run_no_sharing "no_sharing_tpc_${tag}" SP "$V_TPCS" "$A_TPCS"
+    fi
+    if want stfq; then
+        run_shared "stfq_${tag}"        S-STFQ      stfq 1                 threaded shared  "$rates"
+    fi
+    if want fmvisor_old; then
+        run_shared "fmvisor_old_${tag}" FMVisor-Old stfq "$MAX_BATCH_SIZE" threaded shared  "$rates"
+    fi
+    if want fmvisor; then
+        run_shared "fmvisor_${tag}"     FMVisor     bfq  "$MAX_BATCH_SIZE" inline   process "$rates"
+    fi
 done
 
 echo ""
 echo "[run.sh] All runs done. Results in $RESULTS_BASE"
+echo "[run.sh] Plot: $PYTHON experiments/fair_share/tsfm/plot.py --results-base $RESULTS_BASE"

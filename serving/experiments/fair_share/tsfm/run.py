@@ -165,19 +165,64 @@ Record = Tuple[float, float, float, float, float, float, float, float, int]
 #  client_pre_rpc_ms, server_start_ns)
 
 
+async def run_warmup_burst(
+    task_urls: Dict[str, str],
+    data: Dict[str, Dict],
+    duration_s: float = 15.0,
+) -> Dict[str, EdgeRuntimeClient]:
+    """Closed-loop requests for duration_s seconds to heat up GPU clocks and
+    caches before the open-loop trace, as sharing_benefit/tpc/run.py: each
+    task keeps one request in flight on its server. Returns the clients
+    (keyed by task) so the measured run reuses the warm gRPC connections."""
+    clients: Dict[str, EdgeRuntimeClient] = {}
+    for t, url in task_urls.items():
+        c = EdgeRuntimeClient(url)
+        print(f"[Warmup] Waiting for {t} server ({url}) ...")
+        await c.wait_ready()
+        clients[t] = c
+    protos = {t: encode_infer_request(task=t, x=data[t]["x"], mask=data[t].get("mask"))
+              for t in task_urls}
+    print(f"[Warmup] Closed-loop burst for {duration_s}s to heat up GPU ...")
+    t_end = time.time() + duration_s
+    total = 0
+
+    async def _loop(t: str) -> None:
+        nonlocal total
+        req_id = 9_000_000 + list(task_urls).index(t) * 100_000
+        while time.time() < t_end:
+            proto = type(protos[t])()
+            proto.CopyFrom(protos[t])
+            proto.req_id = req_id
+            try:
+                await asyncio.wait_for(clients[t]._stub.Infer(proto), timeout=10.0)
+                total += 1
+            except Exception:
+                pass
+            req_id += 1
+
+    await asyncio.gather(*[_loop(t) for t in task_urls])
+    print(f"[Warmup] Done ({total} requests).")
+    return clients
+
+
 async def run_timeseries(
     task_urls: Dict[str, str],
     schedules: Dict[str, List[Tuple[float, float]]],
     data: Dict[str, Dict],
     req_timeout: float = 60.0,
     trace: Optional[Dict[str, List[float]]] = None,
+    warm_clients: Optional[Dict[str, EdgeRuntimeClient]] = None,
+    failures: Optional[Dict[str, int]] = None,
 ) -> Dict[str, List[Record]]:
-    clients: Dict[str, EdgeRuntimeClient] = {
-        t: EdgeRuntimeClient(url) for t, url in task_urls.items()
-    }
-    for t, c in clients.items():
-        print(f"[Run] Waiting for {t} server ({task_urls[t]}) ...")
-        await c.wait_ready()
+    if warm_clients is not None:
+        clients = warm_clients
+    else:
+        clients = {t: EdgeRuntimeClient(url) for t, url in task_urls.items()}
+        for t, c in clients.items():
+            print(f"[Run] Waiting for {t} server ({task_urls[t]}) ...")
+            await c.wait_ready()
+    if failures is None:
+        failures = {}
 
     task_proto = {
         task: encode_infer_request(task=task, x=data[task]["x"], mask=data[task].get("mask"))
@@ -187,15 +232,22 @@ async def run_timeseries(
 
     records: Dict[str, List[Record]] = {t: [] for t in schedules}
 
-    async def _fire(task: str, req_id: int, t_send_abs: float,
+    async def _fire(task: str, req_id: int, t_scheduled: float,
                     t_start: float) -> None:
-        proto = task_proto[task]
+        # Each request sends its own copy: many requests of a task are in
+        # flight at once and grpc.aio serializes a request only when its call
+        # runs, so setting req_id on a shared proto could repeat req_ids
+        # (as sharing_benefit/tpc/run.py).
+        proto = type(task_proto[task])()
+        proto.CopyFrom(task_proto[task])
         proto.req_id = req_id
         try:
             t_send_abs = time.time()
             response = await asyncio.wait_for(task_stub[task].Infer(proto), timeout=req_timeout)
             t_done_abs = time.time()
             if response.status and response.status != "ok":
+                key = f"{task}: status={response.status}"
+                failures[key] = failures.get(key, 0) + 1
                 return
             client_lat_ms     = (t_done_abs - t_send_abs) * 1000
             server_exec_ms    = (response.end_time_ns - response.start_time_ns) / 1e6
@@ -204,7 +256,7 @@ async def run_timeseries(
             server_decoder_ms = response.decoder_time_ns / 1e6
             queue_wait_plus_rpc_ms = max(0.0, (response.start_time_ns / 1e9 - t_send_abs) * 1000)
             records[task].append((
-                t_send_abs - t_start,
+                t_scheduled - t_start,
                 client_lat_ms,
                 server_exec_ms,
                 server_proc_ms,
@@ -214,8 +266,9 @@ async def run_timeseries(
                 0.0,
                 response.start_time_ns,
             ))
-        except Exception:
-            pass
+        except Exception as exc:
+            key = f"{task}: {type(exc).__name__}"
+            failures[key] = failures.get(key, 0) + 1
 
     async def _task_sender_trace(task: str,
                                  send_times: List[float],
@@ -227,9 +280,8 @@ async def run_timeseries(
             wait   = target - time.time()
             if wait > 0:
                 await asyncio.sleep(wait)
-            t_send = time.time()
             in_flight.append(asyncio.create_task(
-                _fire(task, req_id_offset + req_id, t_send, t_start)
+                _fire(task, req_id_offset + req_id, target, t_start)
             ))
         if in_flight:
             await asyncio.gather(*in_flight, return_exceptions=True)
@@ -297,7 +349,9 @@ def save_records(records: Dict[str, List[Record]], out_dir: Path,
                  phase_boundaries: List[float],
                  aggressor_rps_phases: List[float],
                  scheduler_policy: str = "",
-                 warmup_secs: float = 10.0) -> None:
+                 warmup_secs: float = 10.0,
+                 meta_extra: Optional[dict] = None,
+                 failures: Optional[Dict[str, int]] = None) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # --- timeseries CSV (existing format, kept for plot.py compatibility) ---
@@ -383,10 +437,10 @@ def save_records(records: Dict[str, List[Record]], out_dir: Path,
     meta = {
         "phase_boundaries_s": phase_boundaries,
         "aggressor_rps_phases": aggressor_rps_phases,
-        "victim_rps_phases": victim_rps_list if "victim_rps_list" in locals() else [args.victim_rps] * num_phases,
-        "victim_task": args.victim_task,
-        "aggressor_task": args.aggressor_task,
+        "condition": scheduler_policy,
+        "failures": failures or {},
     }
+    meta.update(meta_extra or {})
     with (out_dir / "meta.json").open("w") as f:
         json.dump(meta, f, indent=2)
 
@@ -424,7 +478,16 @@ def main() -> int:
     parser.add_argument("--phase-durations",      default="30")
     parser.add_argument("--scheduler-policy",     default="fifo",
                         choices=["fifo", "round_robin", "wfq", "token_bucket", "saba",
-                                 "deadline_split", "stfq"])
+                                 "deadline_split", "stfq", "bfq"],
+                        help="Server policy; only token_bucket needs the client (set_rates).")
+    parser.add_argument("--condition",            default=None,
+                        help="Arm label written to the CSVs (BE, SP, S-BE, S-STFQ, "
+                             "FMVisor-Old, FMVisor). Default: --scheduler-policy.")
+    parser.add_argument("--warmup-burst-secs",    type=float, default=15.0,
+                        help="Closed-loop warmup before the open-loop trace (0 to disable), "
+                             "as sharing_benefit/tpc.")
+    parser.add_argument("--warmup-secs",          type=float, default=10.0,
+                        help="Leading seconds dropped from task_results.csv.")
     parser.add_argument("--exp-dir",              default=os.environ.get(
                         "EXP_DIR", "experiments/noisy_neighbor/tsfm/results/fcfs"))
     parser.add_argument("--trace-file",           default=None)
@@ -545,16 +608,36 @@ def main() -> int:
     print(f"  {args.victim_task}    → {victim_url}")
     print(f"  {args.aggressor_task} → {aggressor_url}")
     req_timeout = max(60.0, total_duration * 2)
-    records = asyncio.run(run_timeseries(
-        task_urls, schedules, data, req_timeout=req_timeout, trace=trace,
-    ))
+    failures: Dict[str, int] = {}
 
+    async def _warmup_then_run() -> Dict[str, List[Record]]:
+        warm = None
+        if args.warmup_burst_secs > 0:
+            warm = await run_warmup_burst(task_urls, data, args.warmup_burst_secs)
+        return await run_timeseries(
+            task_urls, schedules, data, req_timeout=req_timeout, trace=trace,
+            warm_clients=warm, failures=failures,
+        )
+
+    records = asyncio.run(_warmup_then_run())
+
+    label = args.condition or args.scheduler_policy
     out_dir = (SERVING_DIR / args.exp_dir).resolve()
     save_records(records, out_dir, phase_boundaries, aggressor_rps_list,
-                 scheduler_policy=args.scheduler_policy)
+                 scheduler_policy=label, warmup_secs=args.warmup_secs,
+                 meta_extra={
+                     "victim_rps_phases": (victim_rps_list if args.victim_rps_phases is not None
+                                           else [args.victim_rps] * num_phases),
+                     "victim_task": args.victim_task,
+                     "aggressor_task": args.aggressor_task,
+                     "warmup_burst_secs": args.warmup_burst_secs,
+                 },
+                 failures=failures)
 
     for task, recs in records.items():
         print(f"  [{task}] {len(recs)} requests recorded")
+    if failures:
+        print("  Failures: " + ", ".join(f"{k} x{v}" for k, v in sorted(failures.items())))
     return 0
 
 
