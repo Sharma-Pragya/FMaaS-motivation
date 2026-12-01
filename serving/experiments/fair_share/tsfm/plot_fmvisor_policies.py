@@ -7,10 +7,12 @@ GPU staging and differ only in the backbone scheduler:
   run dir              label          scheduler   max batch
   fmvisor_fcfs         FMVisor-FCFS   fifo        32
   fmvisor_stfq_<a>_<b> FMVisor-STFQ   stfq        1
+  fmvisor_vtc_<a>_<b>  FMVisor-VTC    vtc         (LLM, fair_share/llm_policies)
   fmvisor_<a>_<b>      FMVisor-BFQ    bfq         32
 
 Figures, written to <results-base>/plots/ (PNG + PDF):
-  fmvisor_policies_fairness_<tag>    phase-2 fairness (left) and system
+  fmvisor_policies_fairness_<tag>    fairness over phase 2 (one-phase runs:
+                                     the last two thirds) (left) and system
                                      throughput (right), same metric as plot.py
   fmvisor_policies_throughput_<tag>  completions/s over time, A (top) / B (bottom)
   fmvisor_policies_latency_<tag>     mean latency by send time, A / B
@@ -35,15 +37,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import plot as P  # noqa: E402  (style + metric helpers shared with plot.py)
 import matplotlib.pyplot as plt  # noqa: E402
 
-ARMS = ["fmvisor_fcfs", "fmvisor_stfq", "fmvisor_bfq"]
+ARMS = ["fmvisor_fcfs", "fmvisor_stfq", "fmvisor_vtc", "fmvisor_bfq"]
 LABELS = {"fmvisor_fcfs": "FMVisor-FCFS",
           "fmvisor_stfq": "FMVisor-STFQ",
+          "fmvisor_vtc":  "FMVisor-VTC",
           "fmvisor_bfq":  "FMVisor-BFQ"}
 COLORS = {"fmvisor_fcfs": P.COLORS["fcfs"],      # amber, as S-BE (fifo)
           "fmvisor_stfq": "#2E8B57",             # sea green, darker than S-STFQ's sage
+          "fmvisor_vtc":  "#4C72B0",             # blue
           "fmvisor_bfq":  P.COLORS["fmvisor"]}   # pink-red, as FMVisor
-LINESTYLES = {"fmvisor_fcfs": (0, (3, 1, 1, 1)), "fmvisor_stfq": ":", "fmvisor_bfq": "-"}
-MARKERS = {"fmvisor_fcfs": "P", "fmvisor_stfq": "s", "fmvisor_bfq": "o"}
+LINESTYLES = {"fmvisor_fcfs": (0, (3, 1, 1, 1)), "fmvisor_stfq": ":", "fmvisor_vtc": "--",
+              "fmvisor_bfq": "-"}
+MARKERS = {"fmvisor_fcfs": "P", "fmvisor_stfq": "s", "fmvisor_vtc": "^", "fmvisor_bfq": "o"}
 
 FAIR_COLOR = "#34495E"
 TPUT_COLOR = "#E67E22"
@@ -53,6 +58,7 @@ def run_dirs(base: Path, w_a: int, w_b: int) -> Dict[str, Path]:
     r = f"{w_a}_{w_b}"
     names = {"fmvisor_fcfs": "fmvisor_fcfs",
              "fmvisor_stfq": f"fmvisor_stfq_{r}",
+             "fmvisor_vtc":  f"fmvisor_vtc_{r}",
              "fmvisor_bfq":  f"fmvisor_{r}"}
     out = {}
     for arm, name in names.items():
@@ -61,6 +67,17 @@ def run_dirs(base: Path, w_a: int, w_b: int) -> Dict[str, Path]:
         else:
             print(f"[Skip] {name}: no latencies.csv")
     return out
+
+
+def fairness_window(meta: dict) -> Tuple[float, float]:
+    """Phase 2 of a phased (noisy-neighbour) run; for a one-phase run
+    (fair_share/llm_policies, constant overload) its last two thirds, once
+    the queues have built up and the weights decide the split."""
+    bounds = [float(b) for b in meta.get("phase_boundaries_s", [])]
+    if len(bounds) >= 2:
+        return P._phase2_window(meta)
+    end = bounds[0] if bounds else 0.0
+    return end / 3.0, end
 
 
 def phase_windows(meta: dict) -> List[Tuple[float, float]]:
@@ -97,7 +114,7 @@ def summary_rows(dirs: Dict[str, Path], victim: str, aggressor: str, meta: dict,
 
 
 def plot_fairness(dirs, victim, aggressor, w_a, w_b, meta, trace, out):
-    p0, p1 = P._phase2_window(meta)
+    p0, p1 = fairness_window(meta)
     off_a = P._offered_rate_from_trace(trace, victim, p0, p1)
     off_b = P._offered_rate_from_trace(trace, aggressor, p0, p1)
     arms = [a for a in ARMS if a in dirs]
@@ -121,7 +138,9 @@ def plot_fairness(dirs, victim, aggressor, w_a, w_b, meta, trace, out):
     axl.set_ylim(0, 1.25)          # room for the rotated value labels
     axr.set_ylim(0, top * 1.25)
     axl.set_yticks(np.linspace(0, 1, 5))
-    axr.set_yticks(np.linspace(0, top, 5))
+    from matplotlib.ticker import MaxNLocator
+    axr.set_yticks([v for v in MaxNLocator(nbins=4, steps=[1, 2, 2.5, 5, 10]).tick_values(0, top)
+                    if 0 <= v <= top * 1.0001])
     axl.set_ylabel("Fairness", color=FAIR_COLOR, fontweight="bold", fontsize=16)
     axr.set_ylabel("Throughput (rps)", color=TPUT_COLOR, fontweight="bold", fontsize=16)
     axl.tick_params(axis="y", colors=FAIR_COLOR, labelsize=14)

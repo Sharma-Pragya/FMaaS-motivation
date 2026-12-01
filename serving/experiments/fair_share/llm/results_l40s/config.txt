@@ -1,12 +1,63 @@
-Experiment config - Wed Sep  9 05:58:44 UTC 2026
-Backbone: qwen2.5-3b (max_model_len=512, max_new_tokens=32, gpu_mem_util=0.85)
-Client A (priority/victim): qwenA
-Client B (other/aggressor): qwenB
-Number of phases: 3
-  Phase 1 (60s): A @ 4 rps, B @ 33 rps
-  Phase 2 (60s): A @ 34 rps, B @ 33 rps
-  Phase 3 (60s): A @ 4 rps, B @ 33 rps
-Total duration: 180s
-Sharing runs:
-  stfq_1_3: scheduler=stfq rates=qwenA:1,qwenB:3
-Results base: experiments/fair_share/llm/results_l40s
+Experiment config - Mon Nov 30 08:52:29 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 04:27:50 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 04:39:33 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 05:06:42 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 05:44:32 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 512  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap

@@ -1,448 +1,316 @@
 #!/usr/bin/env python3
-"""fair_share/llm — Qwen2.5-3B + vLLM multi-LoRA noisy-neighbor experiment.
+"""fair_share/llm — client for the LLM weighted fair-share experiment.
 
-Two LLM tasks share a single vLLM-backed Qwen2.5-3B backbone, each bound to
-its own LoRA adapter. Drives the same phase-based aggressor/victim pattern
-as fair_share/tsfm/run.py and writes CSVs with the same schema so the
-existing plot.py works unchanged.
+LLM counterpart of fair_share/tsfm/run.py. Two tasks are LoRA adapters over
+one Qwen2.5 backbone (default qwenA = victim, qwenB = aggressor). Requests are
+RTVSntask/llm's: its 8 fixed prompts, cycled by request id; the server fixes
+the output length (run.sh: --max-new-tokens 32 --ignore-eos), so every
+request of either task costs the same.
 
-Because runtime_type=vllm bypasses the device batcher (server.py:69),
-scheduler_policy is ignored on the device — this serves as the *vLLM-baseline*
-(vLLM's own continuous batching, no FMVisor scheduling).
+Open-loop, phased Poisson arrivals replayed from one trace shared by every
+arm (same generator as fair_share/tsfm), after a closed-loop warmup burst.
+Results use fair_share/tsfm's schema (latencies.csv, <task>_timeseries.csv,
+task_results.csv, meta.json), so its plot scripts read them unchanged.
 
-Before running, generate two random LoRA adapters:
-    python experiments/fair_share/llm/make_loras.py
+--probe-secs N instead measures the server's capacity: a closed loop with
+--probe-concurrency requests in flight (split over the two tasks) for N s,
+written to <exp-dir>/capacity.json. run.sh uses it to set the phase rates.
+
+Usage (called by run.sh, from serving/):
+    python experiments/fair_share/llm/run.py \
+        --device-url localhost:8000 --condition FMVisor-BFQ \
+        --victim-rps-phases 2,14,2 --aggressor-rps-phases 14,14,14 \
+        --phase-durations 60,60,60 --trace-file <base>/trace.json \
+        --exp-dir <base>/fmvisor_3_1
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
-import csv
+import importlib.util
 import json
 import os
 import sys
 import time
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List
 
 SERVING_DIR = Path(__file__).resolve().parents[3]
 if str(SERVING_DIR) not in sys.path:
     sys.path.insert(0, str(SERVING_DIR))
 
-import numpy as np
-
-from site_manager.grpc_client import EdgeRuntimeClient, encode_infer_request
+from site_manager.grpc_client import EdgeRuntimeClient, encode_infer_request  # noqa: E402
 
 
-# ---------------------------------------------------------------------------
-# Prompt library — short prompts so generation cost dominates uniformly.
-# ---------------------------------------------------------------------------
-
-DEFAULT_PROMPTS: List[str] = [
-    "Summarize the impact of LoRA on serving cost in one sentence.",
-    "Explain continuous batching to a junior engineer.",
-    "Give three reasons to share a foundation model backbone across tasks.",
-    "Why does GPU memory dominate the cost of LLM inference?",
-    "Describe the difference between prefill and decode in vLLM.",
-    "List two challenges of multi-tenant LLM serving.",
-    "What is PagedAttention and why does it matter?",
-    "Name a benefit of weighted fair queueing in a serving system.",
-]
+def _load_module(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def build_prompts(tasks: List[str], pool: Optional[List[str]] = None) -> Dict[str, List[str]]:
-    pool = pool or DEFAULT_PROMPTS
-    return {t: list(pool) for t in tasks}
+# Trace generation and result files: fair_share/tsfm's, so the schema and the
+# arrival process are the same as the TSFM experiment.
+_tsfm = _load_module("_fair_share_tsfm_run", SERVING_DIR / "experiments/fair_share/tsfm/run.py")
+# Prompts: RTVSntask/llm's.
+_rtvs = _load_module("_rtvs_llm_run", SERVING_DIR / "experiments/RTVSntask/llm/run.py")
+DEFAULT_PROMPTS: List[str] = list(_rtvs.DEFAULT_PROMPTS)
+Record = _tsfm.Record
 
 
 # ---------------------------------------------------------------------------
 # Deploy
 # ---------------------------------------------------------------------------
 
-async def deploy_backbone_async(device_url: str, backbone: str,
-                                decoders: List[Dict]) -> dict:
-    print(f"[Deploy] Connecting to {device_url} ...")
-    client = EdgeRuntimeClient(device_url)
+async def deploy(url: str, backbone: str, tasks: List[str], timeout_s: float) -> None:
+    """Load the backbone with one LoRA per task (adapter dir = task name).
+    A vLLM engine build can take minutes, so the control deadline is long;
+    the server reports a failed build in the status, which is checked."""
+    decoders = [{"task": t, "adapter": "lora", "path": t} for t in tasks]
+    client = EdgeRuntimeClient(url)
     try:
         await client.wait_ready()
-        payload = json.dumps({"backbone": backbone, "decoders": decoders})
-        print(f"[Deploy] Control(load) backbone={backbone} adapters={len(decoders)} ...")
-        resp = await client.control("load", payload)
-        print(f"[Deploy] Control(load) returned: {resp['status']}")
-        return resp
+        print(f"[Deploy] {url} backbone={backbone} tasks={tasks}")
+        t0 = time.time()
+        resp = await client.control("load", json.dumps({"backbone": backbone, "decoders": decoders}),
+                                    timeout_s=timeout_s)
+        status = str(resp.get("status", ""))
+        print(f"[Deploy] {url} status={status} ({time.time() - t0:.1f}s)")
+        if not status.startswith("loaded"):
+            raise RuntimeError(f"{url} did not load: status={status}")
     finally:
         await client.close()
 
 
-# ---------------------------------------------------------------------------
-# Trace generation (Poisson)
-# ---------------------------------------------------------------------------
-
-def generate_trace(
-    schedules: Dict[str, List[Tuple[float, float]]],
-    seed: int = 42,
-) -> Dict[str, List[float]]:
-    rng = np.random.default_rng(seed)
-    trace: Dict[str, List[float]] = {}
-    for task, schedule in schedules.items():
-        sends: List[float] = []
-        t = 0.0
-        for end_t, rps in schedule:
-            if rps <= 0:
-                t = end_t
-                continue
-            while t < end_t:
-                sends.append(t)
-                t += rng.exponential(1.0 / rps)
-        trace[task] = sends
-    return trace
+def _proto(task: str, req_id: int):
+    proto = encode_infer_request(task=task, x=None,
+                                 question=DEFAULT_PROMPTS[req_id % len(DEFAULT_PROMPTS)])
+    proto.req_id = req_id
+    return proto
 
 
-def save_trace(trace: Dict[str, List[float]], path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w") as f:
-        json.dump(trace, f)
-    print(f"[Trace] Saved {sum(len(v) for v in trace.values())} send times → {path}")
-
-
-def load_trace(path: Path) -> Dict[str, List[float]]:
-    with path.open() as f:
-        trace = json.load(f)
-    print(f"[Trace] Loaded {sum(len(v) for v in trace.values())} send times ← {path}")
-    return trace
-
-
-# ---------------------------------------------------------------------------
-# Open-loop sender
-# ---------------------------------------------------------------------------
-
-Record = Tuple[float, float, float, float, float, float, float, float, int]
-
-
-async def run_llm(
-    task_urls: Dict[str, str],
-    schedules: Dict[str, List[Tuple[float, float]]],
-    prompts: Dict[str, List[str]],
-    req_timeout: float = 120.0,
-    trace: Optional[Dict[str, List[float]]] = None,
-) -> Dict[str, List[Record]]:
-    clients: Dict[str, EdgeRuntimeClient] = {
-        t: EdgeRuntimeClient(url) for t, url in task_urls.items()
-    }
-    for t, c in clients.items():
-        print(f"[Run] Waiting for {t} server ({task_urls[t]}) ...")
+async def _connect(task_urls: Dict[str, str]) -> Dict[str, EdgeRuntimeClient]:
+    clients = {}
+    for t, url in task_urls.items():
+        c = EdgeRuntimeClient(url)
         await c.wait_ready()
+        clients[t] = c
+    return clients
 
-    task_stub = {task: clients[task]._stub for task in schedules}
-    records: Dict[str, List[Record]] = {t: [] for t in schedules}
 
-    async def _fire(task: str, req_id: int, t_start: float) -> None:
-        # Build a fresh proto per request — proto objects are mutable & each
-        # coroutine gets its own to avoid concurrent-mutation races.
-        prompt = prompts[task][req_id % len(prompts[task])]
-        proto = encode_infer_request(task=task, x=None, question=prompt)
-        proto.req_id = req_id
+# ---------------------------------------------------------------------------
+# Closed loops: warmup burst and capacity probe
+# ---------------------------------------------------------------------------
+
+async def closed_loop(clients: Dict[str, EdgeRuntimeClient], duration_s: float,
+                      per_task: int, req_timeout: float, id_base: int) -> Dict[str, int]:
+    """per_task requests in flight per task for duration_s; completions per task."""
+    t_end = time.time() + duration_s
+    done = {t: 0 for t in clients}
+    errors: Dict[str, str] = {}
+
+    async def _worker(t: str, w: int) -> None:
+        rid = id_base + list(clients).index(t) * 1_000_000 + w * 10_000
+        while time.time() < t_end:
+            try:
+                resp = await asyncio.wait_for(clients[t]._stub.Infer(_proto(t, rid)),
+                                              timeout=req_timeout)
+                if not resp.status or resp.status == "ok":
+                    done[t] += 1
+                else:
+                    errors[t] = resp.status
+            except Exception as exc:
+                errors[t] = f"{type(exc).__name__}: {str(exc)[:100]}"
+            rid += 1
+
+    await asyncio.gather(*[_worker(t, w) for t in clients for w in range(per_task)])
+    for t, e in errors.items():
+        print(f"[ClosedLoop] {t}: last error {e}")
+    return done
+
+
+# ---------------------------------------------------------------------------
+# Open loop
+# ---------------------------------------------------------------------------
+
+async def run_open_loop(clients: Dict[str, EdgeRuntimeClient], trace: Dict[str, List[float]],
+                        req_timeout: float, failures: Dict[str, int]) -> Dict[str, List[Record]]:
+    records: Dict[str, List[Record]] = {t: [] for t in clients}
+
+    async def _fire(task: str, req_id: int, t_scheduled: float, t_start: float) -> None:
         try:
-            t_send_abs = time.time()
-            response = await asyncio.wait_for(task_stub[task].Infer(proto), timeout=req_timeout)
-            t_done_abs = time.time()
-            if response.status and response.status != "ok":
+            t_send = time.time()
+            resp = await asyncio.wait_for(clients[task]._stub.Infer(_proto(task, req_id)),
+                                          timeout=req_timeout)
+            t_done = time.time()
+            if resp.status and resp.status != "ok":
+                key = f"{task}: status={resp.status}"
+                failures[key] = failures.get(key, 0) + 1
                 return
-            client_lat_ms     = (t_done_abs - t_send_abs) * 1000
-            server_exec_ms    = (response.end_time_ns - response.start_time_ns) / 1e6 \
-                                if response.end_time_ns else 0.0
-            server_proc_ms    = response.proc_time_ns / 1e6
-            server_swap_ms    = response.swap_time_ns / 1e6
-            server_decoder_ms = response.decoder_time_ns / 1e6
-            queue_wait_plus_rpc_ms = max(0.0, (response.start_time_ns / 1e9 - t_send_abs) * 1000) \
-                                     if response.start_time_ns else 0.0
+            exec_ms = (resp.end_time_ns - resp.start_time_ns) / 1e6 if resp.end_time_ns else 0.0
+            queue_ms = (max(0.0, (resp.start_time_ns / 1e9 - t_send) * 1000)
+                        if resp.start_time_ns else 0.0)
             records[task].append((
-                t_send_abs - t_start,
-                client_lat_ms,
-                server_exec_ms,
-                server_proc_ms,
-                server_swap_ms,
-                server_decoder_ms,
-                queue_wait_plus_rpc_ms,
-                0.0,
-                response.start_time_ns,
+                t_scheduled - t_start, (t_done - t_send) * 1000, exec_ms,
+                resp.proc_time_ns / 1e6, resp.swap_time_ns / 1e6, resp.decoder_time_ns / 1e6,
+                queue_ms, 0.0, resp.start_time_ns,
             ))
-        except Exception:
-            pass
+        except Exception as exc:
+            key = f"{task}: {type(exc).__name__}"
+            failures[key] = failures.get(key, 0) + 1
 
-    async def _task_sender_trace(task: str, send_times: List[float],
-                                 req_id_offset: int, t_start: float) -> None:
+    async def _sender(task: str, times: List[float], offset: int, t_start: float) -> None:
         in_flight = []
-        for req_id, rel_t in enumerate(send_times):
-            target = t_start + rel_t
-            wait   = target - time.time()
+        for i, rel in enumerate(times):
+            target = t_start + rel
+            wait = target - time.time()
             if wait > 0:
                 await asyncio.sleep(wait)
-            in_flight.append(asyncio.create_task(
-                _fire(task, req_id_offset + req_id, t_start)
-            ))
+            in_flight.append(asyncio.create_task(_fire(task, offset + i, target, t_start)))
         if in_flight:
             await asyncio.gather(*in_flight, return_exceptions=True)
 
     t_start = time.time()
-    senders = [
-        _task_sender_trace(t, trace[t], i * 1_000_000, t_start)
-        for i, t in enumerate(schedules)
-    ]
-    await asyncio.gather(*senders, return_exceptions=True)
-    for c in clients.values():
-        await c.close()
+    await asyncio.gather(*[_sender(t, trace[t], i * 1_000_000, t_start)
+                           for i, t in enumerate(clients)])
     return records
-
-
-# ---------------------------------------------------------------------------
-# Save (schema matches fair_share/tsfm)
-# ---------------------------------------------------------------------------
-
-def save_records(records: Dict[str, List[Record]], out_dir: Path,
-                 phase_boundaries: List[float],
-                 aggressor_rps_phases: List[float],
-                 victim_rps_phases: List[float],
-                 victim_task: str, aggressor_task: str,
-                 scheduler_policy: str = "vllm-baseline",
-                 warmup_secs: float = 10.0) -> None:
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    for task, recs in records.items():
-        path = out_dir / f"{task}_timeseries.csv"
-        with path.open("w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["task", "send_time_s", "latency_ms", "phase"])
-            for rec in recs:
-                rel_t, lat = rec[0], rec[1]
-                phase = len(phase_boundaries)
-                for i, boundary in enumerate(phase_boundaries):
-                    if rel_t < boundary:
-                        phase = i + 1
-                        break
-                w.writerow([task, f"{rel_t:.4f}", f"{lat:.3f}", phase])
-        print(f"[Save] {path}  ({len(recs)} records)")
-
-    with (out_dir / "latencies.csv").open("w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow([
-            "task", "condition", "elapsed_sec", "latency_ms",
-            "server_exec_ms", "server_proc_ms", "server_swap_ms",
-            "server_decoder_ms", "queue_wait_plus_rpc_ms",
-            "client_pre_rpc_ms", "non_server_exec_overhead_ms", "server_start_ns",
-            "phase",
-        ])
-        for task, recs in records.items():
-            for rec in recs:
-                rel_t, lat, exec_ms, proc_ms, swap_ms, dec_ms, queue_ms, pre_rpc_ms, start_ns = rec
-                phase = len(phase_boundaries)
-                for i, boundary in enumerate(phase_boundaries):
-                    if rel_t < boundary:
-                        phase = i + 1
-                        break
-                w.writerow([
-                    task, scheduler_policy,
-                    round(rel_t, 4), round(lat, 4),
-                    round(exec_ms, 4), round(proc_ms, 4), round(swap_ms, 4),
-                    round(dec_ms, 4), round(queue_ms, 4), round(pre_rpc_ms, 4),
-                    round(max(0.0, lat - exec_ms), 4),
-                    start_ns, phase,
-                ])
-
-    total_duration = phase_boundaries[-1] if phase_boundaries else 0.0
-    with (out_dir / "task_results.csv").open("w", newline="") as f:
-        fields = [
-            "task", "condition", "n_requests", "throughput_rps",
-            "avg_latency_ms", "p50_latency_ms", "p95_latency_ms", "p99_latency_ms",
-            "avg_server_exec_ms", "avg_server_proc_ms", "avg_server_swap_ms",
-            "avg_server_decoder_ms", "avg_queue_wait_plus_rpc_ms",
-            "avg_client_pre_rpc_ms", "avg_non_server_exec_overhead_ms",
-        ]
-        dw = csv.DictWriter(f, fieldnames=fields)
-        dw.writeheader()
-        for task, recs in records.items():
-            trimmed = [rec for rec in recs if rec[0] > warmup_secs]
-            lats = [rec[1] for rec in trimmed]
-            n = len(lats)
-            if n == 0:
-                continue
-            effective_duration = max(total_duration - warmup_secs, 1.0)
-            dw.writerow({
-                "task":           task,
-                "condition":      scheduler_policy,
-                "n_requests":     n,
-                "throughput_rps": round(n / effective_duration, 4),
-                "avg_latency_ms": round(float(np.mean(lats)), 3),
-                "p50_latency_ms": round(float(np.percentile(lats, 50)), 3),
-                "p95_latency_ms": round(float(np.percentile(lats, 95)), 3),
-                "p99_latency_ms": round(float(np.percentile(lats, 99)), 3),
-                "avg_server_exec_ms":              round(float(np.mean([r[2] for r in trimmed])), 3),
-                "avg_server_proc_ms":              round(float(np.mean([r[3] for r in trimmed])), 3),
-                "avg_server_swap_ms":              round(float(np.mean([r[4] for r in trimmed])), 3),
-                "avg_server_decoder_ms":           round(float(np.mean([r[5] for r in trimmed])), 3),
-                "avg_queue_wait_plus_rpc_ms":      round(float(np.mean([r[6] for r in trimmed])), 3),
-                "avg_client_pre_rpc_ms":           round(float(np.mean([r[7] for r in trimmed])), 3),
-                "avg_non_server_exec_overhead_ms": round(float(np.mean([max(0.0, r[1] - r[2]) for r in trimmed])), 3),
-            })
-
-    meta = {
-        "phase_boundaries_s": phase_boundaries,
-        "aggressor_rps_phases": aggressor_rps_phases,
-        "victim_rps_phases": victim_rps_phases,
-        "victim_task": victim_task,
-        "aggressor_task": aggressor_task,
-    }
-    with (out_dir / "meta.json").open("w") as f:
-        json.dump(meta, f, indent=2)
-
-
-# ---------------------------------------------------------------------------
-# Argument parsing helpers
-# ---------------------------------------------------------------------------
-
-def _parse_float_list(s: str) -> List[float]:
-    return [float(v) for v in s.split(",")]
 
 
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
+def _floats(s: str) -> List[float]:
+    return [float(v) for v in s.split(",")]
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--device-url",           default="localhost:8000")
-    parser.add_argument("--victim-url",           default=None)
-    parser.add_argument("--aggressor-url",        default=None)
-    parser.add_argument("--backbone",             default="qwen2.5-1.5b")
-    parser.add_argument("--victim-task",          default="qwenA")
-    parser.add_argument("--aggressor-task",       default="qwenB")
-    parser.add_argument("--victim-adapter-path",  default=None,
-                        help="Adapter dir name under models/llm/finetuned/. Default = victim-task.")
-    parser.add_argument("--aggressor-adapter-path", default=None,
-                        help="Adapter dir name under models/llm/finetuned/. Default = aggressor-task.")
-    parser.add_argument("--victim-rps",           type=float, default=2.0)
-    parser.add_argument("--victim-rps-phases",    default=None)
-    parser.add_argument("--aggressor-rps-phases", default="2,4,8,12")
-    parser.add_argument("--phase-durations",      default="30")
-    parser.add_argument("--scheduler-policy",     default="vllm-baseline",
-                        help="Label written into latencies.csv (vLLM baseline = no scheduler).")
-    parser.add_argument("--exp-dir",              default=os.environ.get(
-                        "EXP_DIR", "experiments/fair_share/llm/results/vllm_baseline"))
-    parser.add_argument("--trace-file",           default=None)
-    args = parser.parse_args()
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--device-url", default="localhost:8000")
+    ap.add_argument("--victim-url", default=None)
+    ap.add_argument("--aggressor-url", default=None)
+    ap.add_argument("--backbone", default="qwen2.5-3b")
+    ap.add_argument("--victim-task", default="qwenA")
+    ap.add_argument("--aggressor-task", default="qwenB")
+    ap.add_argument("--victim-rps-phases", default="2,14,2")
+    ap.add_argument("--aggressor-rps-phases", default="14,14,14")
+    ap.add_argument("--phase-durations", default="60,60,60")
+    ap.add_argument("--condition", default="", help="Arm label written to the CSVs.")
+    ap.add_argument("--warmup-burst-secs", type=float, default=15.0)
+    ap.add_argument("--warmup-secs", type=float, default=10.0,
+                    help="Leading seconds dropped from task_results.csv.")
+    ap.add_argument("--exp-dir", required=True)
+    ap.add_argument("--trace-file", default=None)
+    ap.add_argument("--deploy-timeout", type=float, default=float(os.environ.get("DEPLOY_TIMEOUT", 1800)))
+    ap.add_argument("--req-timeout", type=float, default=None,
+                    help="Per-request deadline (default: 2 x the trace length, at least 120 s).")
+    ap.add_argument("--probe-secs", type=float, default=0.0,
+                    help="Measure capacity instead: closed loop for this many seconds.")
+    ap.add_argument("--probe-concurrency", type=int, default=256,
+                    help="Requests in flight in the capacity probe, split over the two tasks.")
+    args = ap.parse_args()
 
-    victim_url    = args.victim_url    or args.device_url
-    aggressor_url = args.aggressor_url or args.device_url
-    task_urls = {
-        args.victim_task:    victim_url,
-        args.aggressor_task: aggressor_url,
-    }
-
-    aggressor_rps_list = _parse_float_list(args.aggressor_rps_phases)
-    num_phases = len(aggressor_rps_list)
-
-    raw_durations = _parse_float_list(args.phase_durations)
-    if len(raw_durations) == 1:
-        phase_durations = raw_durations * num_phases
-    elif len(raw_durations) == num_phases:
-        phase_durations = raw_durations
-    else:
-        raise ValueError(f"--phase-durations has {len(raw_durations)} entries but "
-                         f"--aggressor-rps-phases has {num_phases}.")
-
-    phase_boundaries: List[float] = []
-    t = 0.0
-    for d in phase_durations:
-        t += d
-        phase_boundaries.append(t)
-    total_duration = phase_boundaries[-1]
-
-    victim_adapter    = args.victim_adapter_path    or args.victim_task
-    aggressor_adapter = args.aggressor_adapter_path or args.aggressor_task
-
-    print("=" * 65)
-    print(f"  fair_share/llm — vLLM multi-LoRA, {num_phases}-phase experiment")
-    print(f"  Backbone   : {args.backbone}")
-    print(f"  Victim     : {args.victim_task} @ {args.victim_rps} rps (constant)  adapter={victim_adapter}")
-    print(f"  Aggressor  : {args.aggressor_task}  adapter={aggressor_adapter}")
-    for i, (dur, rps) in enumerate(zip(phase_durations, aggressor_rps_list)):
-        print(f"  Phase {i+1} ({dur:.0f}s): aggressor @ {rps} rps")
-    print(f"  Label      : {args.scheduler_policy}")
-    print("=" * 65)
-
-    tasks = [args.victim_task, args.aggressor_task]
-    prompts = build_prompts(tasks)
-
-    # In the shared (single-server) case we issue a single load that registers
-    # both adapters under the same backbone. With separate URLs we deploy each
-    # task to its own server (each with its own adapter).
-    if victim_url == aggressor_url:
-        decoders = [
-            {"task": args.victim_task,    "adapter": "lora", "path": victim_adapter},
-            {"task": args.aggressor_task, "adapter": "lora", "path": aggressor_adapter},
-        ]
-        resp = asyncio.run(deploy_backbone_async(victim_url, args.backbone, decoders))
-        if "error" in resp.get("status", "").lower():
-            print(f"[Error] Deploy failed: {resp}")
-            return 1
-    else:
-        for task, url, adapter_path in (
-            (args.victim_task,    victim_url,    victim_adapter),
-            (args.aggressor_task, aggressor_url, aggressor_adapter),
-        ):
-            decoder = [{"task": task, "adapter": "lora", "path": adapter_path}]
-            resp = asyncio.run(deploy_backbone_async(url, args.backbone, decoder))
-            if "error" in resp.get("status", "").lower():
-                print(f"[Error] Deploy failed for {task} on {url}: {resp}")
-                return 1
-
-    asyncio.run(asyncio.sleep(1))
-
-    if args.victim_rps_phases is not None:
-        victim_rps_list = _parse_float_list(args.victim_rps_phases)
-        if len(victim_rps_list) != num_phases:
-            raise ValueError(f"--victim-rps-phases has {len(victim_rps_list)} entries but "
-                             f"--aggressor-rps-phases has {num_phases}.")
-        victim_schedule = list(zip(phase_boundaries, victim_rps_list))
-    else:
-        victim_rps_list = [args.victim_rps] * num_phases
-        victim_schedule = [(total_duration, args.victim_rps)]
-    aggressor_schedule = list(zip(phase_boundaries, aggressor_rps_list))
-
-    schedules = {
-        args.victim_task:    victim_schedule,
-        args.aggressor_task: aggressor_schedule,
-    }
-
-    trace: Optional[Dict[str, List[float]]] = None
+    vurl = args.victim_url or args.device_url
+    aurl = args.aggressor_url or args.device_url
+    task_urls = {args.victim_task: vurl, args.aggressor_task: aurl}
+    tasks = list(task_urls)
     out_dir = (SERVING_DIR / args.exp_dir).resolve()
-    if args.trace_file:
-        trace_path = (SERVING_DIR / args.trace_file).resolve()
-    else:
-        trace_path = out_dir.parent / "trace.json"
+
+    # Deploy: one server with both adapters, or one server per task.
+    try:
+        if vurl == aurl:
+            asyncio.run(deploy(vurl, args.backbone, tasks, args.deploy_timeout))
+        else:
+            for t, url in task_urls.items():
+                asyncio.run(deploy(url, args.backbone, [t], args.deploy_timeout))
+    except Exception as exc:
+        print(f"ERROR: deploy failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+
+    if args.probe_secs > 0:
+        per_task = max(1, args.probe_concurrency // len(tasks))
+
+        async def _probe():
+            clients = await _connect(task_urls)
+            await closed_loop(clients, args.warmup_burst_secs, 1, 120.0, 8_000_000)
+            done = await closed_loop(clients, args.probe_secs, per_task, 300.0, 9_000_000)
+            for c in clients.values():
+                await c.close()
+            return done
+
+        done = asyncio.run(_probe())
+        cap = sum(done.values()) / args.probe_secs
+        out_dir.mkdir(parents=True, exist_ok=True)
+        with (out_dir / "capacity.json").open("w") as f:
+            json.dump({"capacity_rps": cap, "completed": done, "probe_secs": args.probe_secs,
+                       "concurrency": per_task * len(tasks)}, f, indent=2)
+        print(f"[Probe] capacity {cap:.2f} rps ({done}) -> {out_dir / 'capacity.json'}")
+        return 0 if cap > 0 else 1
+
+    agg = _floats(args.aggressor_rps_phases)
+    vic = _floats(args.victim_rps_phases)
+    durs = _floats(args.phase_durations)
+    if len(durs) == 1:
+        durs = durs * len(agg)
+    if not (len(agg) == len(vic) == len(durs)):
+        raise ValueError("victim/aggressor rps phases and durations must have the same length")
+    bounds, t = [], 0.0
+    for d in durs:
+        t += d
+        bounds.append(t)
+    schedules = {args.victim_task: list(zip(bounds, vic)),
+                 args.aggressor_task: list(zip(bounds, agg))}
+
+    trace_path = (SERVING_DIR / args.trace_file).resolve() if args.trace_file \
+        else out_dir.parent / "trace.json"
     if trace_path.exists():
-        trace = load_trace(trace_path)
+        trace = _tsfm.load_trace(trace_path)
     else:
-        print(f"[Trace] Generating trace (seed=42) → {trace_path}")
-        trace = generate_trace(schedules)
-        save_trace(trace, trace_path)
+        trace = _tsfm.generate_trace(schedules)
+        _tsfm.save_trace(trace, trace_path)
+    missing = [t for t in tasks if t not in trace]
+    if missing:
+        print(f"ERROR: trace {trace_path} has no send times for {missing}", file=sys.stderr)
+        return 1
 
-    print(f"\n[Run] Starting ({total_duration:.0f}s total) ...")
-    print(f"  {args.victim_task}    → {victim_url}")
-    print(f"  {args.aggressor_task} → {aggressor_url}")
-    req_timeout = max(120.0, total_duration * 2)
-    records = asyncio.run(run_llm(
-        task_urls, schedules, prompts, req_timeout=req_timeout, trace=trace,
-    ))
+    req_timeout = args.req_timeout or max(120.0, 2 * bounds[-1])
+    failures: Dict[str, int] = {}
 
-    save_records(
-        records, out_dir, phase_boundaries, aggressor_rps_list, victim_rps_list,
-        victim_task=args.victim_task, aggressor_task=args.aggressor_task,
-        scheduler_policy=args.scheduler_policy,
-    )
+    async def _warmup_then_run():
+        clients = await _connect(task_urls)
+        if args.warmup_burst_secs > 0:
+            print(f"[Warmup] closed loop {args.warmup_burst_secs:.0f}s, 1 request in flight per task")
+            done = await closed_loop(clients, args.warmup_burst_secs, 1, 120.0, 8_000_000)
+            print(f"[Warmup] done {done}")
+            dead = [t for t, n in done.items() if n == 0]
+            if dead:
+                raise RuntimeError(f"warmup: task(s) served nothing: {dead}")
+        print(f"[Run] open loop, {bounds[-1]:.0f}s trace")
+        recs = await run_open_loop(clients, {t: trace[t] for t in tasks}, req_timeout, failures)
+        for c in clients.values():
+            await c.close()
+        return recs
 
-    for task, recs in records.items():
-        print(f"  [{task}] {len(recs)} requests recorded")
+    try:
+        records = asyncio.run(_warmup_then_run())
+    except RuntimeError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
+
+    _tsfm.save_records(records, out_dir, bounds, agg, scheduler_policy=args.condition,
+                       warmup_secs=args.warmup_secs,
+                       meta_extra={"victim_rps_phases": vic, "victim_task": args.victim_task,
+                                   "aggressor_task": args.aggressor_task,
+                                   "backbone": args.backbone,
+                                   "warmup_burst_secs": args.warmup_burst_secs},
+                       failures=failures)
+    for t, recs in records.items():
+        print(f"  [{t}] {len(recs)} requests recorded")
+    if failures:
+        print("  Failures: " + ", ".join(f"{k} x{v}" for k, v in sorted(failures.items())))
+    if not any(records.values()):
+        print("ERROR: no request succeeded", file=sys.stderr)
+        return 1
     return 0
 
 

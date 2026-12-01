@@ -1,3 +1,0 @@
-arm,phase,A_offered_rps,A_tput_rps,A_p50_ms,A_p99_ms,B_offered_rps,B_tput_rps,B_p50_ms,B_p99_ms,fairness
-FMVisor-FCFS,1,128.8,63.5,92726.6,178527.8,128.5,63.0,93209.5,178628.2,0.669
-FMVisor-BFQ,1,128.8,72.4,69497.1,137510.6,128.5,48.5,146695.4,197058.1,0.798

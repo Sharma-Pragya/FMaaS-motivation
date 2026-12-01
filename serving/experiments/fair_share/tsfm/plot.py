@@ -82,6 +82,23 @@ MARKERS = {
 # Plot order (left-to-right on bar charts; top-to-bottom in legends)
 METHOD_ORDER = ["no_sharing", "no_sharing_tpc", "fcfs", "stfq", "fmvisor_old", "bfq", "fmvisor"]
 
+# Methods drawn in the throughput timeseries (BE and S-BE are left out to keep
+# it readable). --methods replaces it with the methods asked for.
+THROUGHPUT_METHODS = ["no_sharing_tpc", "stfq", "fmvisor_old", "bfq", "fmvisor"]
+
+
+def parse_methods(spec: str) -> List[str]:
+    """--methods: comma-separated method keys or labels (e.g. SP,S-BE,FMVisor).
+    A label maps to every key with that label (FMVisor -> bfq and fmvisor)."""
+    keys: List[str] = []
+    for item in (x.strip() for x in spec.split(",") if x.strip()):
+        matches = [k for k in METHOD_ORDER if k == item or LABELS[k].lower() == item.lower()]
+        if not matches:
+            raise SystemExit(f"[Error] unknown method {item!r}; use one of "
+                             + ", ".join(f"{k} ({LABELS[k]})" for k in METHOD_ORDER))
+        keys += [k for k in matches if k not in keys]
+    return keys
+
 
 def apply_paper_style() -> None:
     plt.rcParams.update({
@@ -754,9 +771,7 @@ def plot_throughput_timeseries(
     Defaults to ``None`` which falls back to a nice ceiling above the last
     phase boundary.
     """
-    # Only show SP, S-STFQ, and FMVisor as requested
-    ALLOWED_METHODS = ["no_sharing_tpc", "stfq", "fmvisor_old", "bfq", "fmvisor"]
-    methods = [m for m in METHOD_ORDER if m in method_dirs and m in ALLOWED_METHODS]
+    methods = [m for m in METHOD_ORDER if m in method_dirs and m in THROUGHPUT_METHODS]
     if not methods:
         return
 
@@ -821,10 +836,10 @@ def plot_throughput_timeseries(
         # 16pt label is taller than each panel.
         ax.set_ylabel("")
         ax.tick_params(axis="both", labelsize=TICK_LABEL_FS)
-        # Client label stays inside the panel, top-right, well below the
+        # Client label stays inside the panel, top-left, well below the
         # offered-load annotations which now live above the axes.
-        ax.text(0.98, 0.92, panel_label, transform=ax.transAxes,
-                fontweight='bold', va="top", ha="right",
+        ax.text(0.02, 0.97, panel_label, transform=ax.transAxes,
+                fontweight='bold', va="top", ha="left",
                 fontsize=PANEL_LABEL_FS,
                 bbox=dict(facecolor='white', alpha=0.85,
                           edgecolor='none', pad=1.5))
@@ -971,6 +986,9 @@ def main() -> int:
     ap.add_argument("--victim-task",    default="ecgclass")
     ap.add_argument("--aggressor-task", default="gestureclass")
     ap.add_argument("--bin-size-s",     type=float, default=2.0)
+    ap.add_argument("--methods",        default=None,
+                    help="Only these methods, comma-separated keys or labels, "
+                         "e.g. SP,S-BE,FMVisor (default: all found).")
     ap.add_argument("--x-max-s",        type=float, default=180.0,
                     help="Force the throughput/latency timeseries x-axis "
                          "upper limit (seconds). Use 0 or a negative value "
@@ -1014,7 +1032,8 @@ def main() -> int:
                     method_dirs[key] = base / name
                 else:
                     print(f"[Skip] {name}: no results — omitted for {tag}")
-            if method_dirs:
+            # Only ratios that were run: S-BE/BE alone (weight-agnostic) is not a scenario.
+            if set(method_dirs) - {"fcfs", "no_sharing"}:
                 scenario_method_dirs.append((tag, f"fmvisor_{r}", w_a, w_b, method_dirs))
     for bfq_name, tpc_name, stfq_name, w_a, w_b, tag in (
             [] if scenario_method_dirs else WEIGHT_SCENARIOS):
@@ -1041,6 +1060,15 @@ def main() -> int:
             print(f"[Skip] {stfq_name}: dir not found — STFQ bars omitted for {tag}")
 
         scenario_method_dirs.append((tag, bfq_name, w_a, w_b, method_dirs))
+
+    if args.methods:
+        global THROUGHPUT_METHODS
+        keep = parse_methods(args.methods)
+        THROUGHPUT_METHODS = keep
+        scenario_method_dirs = [
+            (tag, name, w_a, w_b, {k: d for k, d in mds.items() if k in keep})
+            for tag, name, w_a, w_b, mds in scenario_method_dirs]
+        print(f"[Methods] {', '.join(dict.fromkeys(LABELS[k] for k in METHOD_ORDER if k in keep))}")
 
     # In results_t4 we additionally produce one combined fairness figure
     # (with a single caption-friendly layout) so it can be dropped into
