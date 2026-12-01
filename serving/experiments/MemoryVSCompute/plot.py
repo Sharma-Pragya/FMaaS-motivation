@@ -264,11 +264,12 @@ def read_run(run_dir: Path, n: int, rps: float, duration: float
 # ---------------------------------------------------------------------------
 
 def discover_backbones(results_dir: Path) -> List[str]:
-    """Backbone directories under results/, excluding the plots output dir."""
+    """Backbone directories under results/, excluding the plots output dir and
+    search.py's probe trees (_probes/: short runs, never plotted)."""
     if not results_dir.is_dir():
         return []
     return sorted(d.name for d in results_dir.iterdir()
-                  if d.is_dir() and d.name != "plots")
+                  if d.is_dir() and d.name != "plots" and not d.name.startswith("_"))
 
 
 def discover_devices(backbone_dir: Path) -> List[str]:

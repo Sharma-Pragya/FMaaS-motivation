@@ -17,7 +17,8 @@
 # defaults: SP, BE, Shared, FMVisor). results/ is the older tree, made before
 # those flags and without fmvisor; it is not written to any more. MVC_RESULTS
 # names the directory (default results_v2) — search.py and plot.py read the
-# same variable.
+# same variable. search.py's short probes go under <results>/_probes/, which
+# plot.py ignores.
 #
 # BACKBONE and DEVICE are required — there is no default. RESULTS_BASE is
 # computed from them and must not be set by hand: the runners default it to a
@@ -119,7 +120,11 @@ fi
 # Dispatch
 # ---------------------------------------------------------------------------
 # Absolute, so it survives the runner's internal `cd "$SERVING_DIR"`.
-RESULTS_BASE="${EXP_DIR}/${MVC_RESULTS:-results_v2}/${BACKBONE}/${DEVICE}"
+# MVC_RESULTS: relative to this folder, or absolute (search.py passes its
+# probe trees, <results>/_probes/..., as absolute paths).
+_MVC_ROOT="${MVC_RESULTS:-results_v2}"
+[[ "$_MVC_ROOT" == /* ]] || _MVC_ROOT="${EXP_DIR}/${_MVC_ROOT}"
+RESULTS_BASE="${_MVC_ROOT}/${BACKBONE}/${DEVICE}"
 
 export TASK_SET="$TASK_SET_RESOLVED"
 export BACKBONE
