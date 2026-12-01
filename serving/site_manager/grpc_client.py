@@ -20,7 +20,8 @@ def _encode_tensor(array: np.ndarray | None) -> edge_runtime_pb2.TensorPayload |
 
 
 def encode_infer_request(task: str, x: np.ndarray | None, mask: np.ndarray | None = None,
-                         question: str | None = None) -> edge_runtime_pb2.InferRequest:
+                         question: str | None = None,
+                         max_new_tokens: int | None = None) -> edge_runtime_pb2.InferRequest:
     """Pre-encode a reusable InferRequest with all fixed fields (task, x, mask).
 
     The returned object has req_id=0; callers must set req_id before each send.
@@ -37,6 +38,9 @@ def encode_infer_request(task: str, x: np.ndarray | None, mask: np.ndarray | Non
         rpc_request.mask.CopyFrom(mask_tensor)
     if question is not None:
         rpc_request.question = str(question)
+    if max_new_tokens is not None:
+        # LLM: this request's output length (capped at the server's --max-new-tokens).
+        rpc_request.max_new_tokens = int(max_new_tokens)
     return rpc_request
 
 
