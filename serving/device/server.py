@@ -222,17 +222,17 @@ class EdgeRuntimeApplication:
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             return VTCPolicy(weights=inv_weights)
         if config.scheduler_policy == "bfq" and config.runtime_type == "vllm":
-            # Token BFQ: token STFQ charged with the profiled per-token cost
-            # (prefill per prompt token, decode base(b)/b). Weights: w = 1/rps.
+            # Token BFQ: STFQ tags charged with the profiled cost of a pass
+            # (c0 shared per token, c_p per prompt token, c_d per output token).
+            # Weights: w = 1/rps.
             if config.vllm_driver != "step":
                 raise ValueError("--scheduler-policy bfq with vllm needs --vllm-driver step")
             if not config.bfq_profile:
                 raise ValueError("--scheduler-policy bfq needs --bfq-profile "
                                  "(vllm: a lora_cost_attribution raw.jsonl)")
             cost = LLMTokenCostModel.from_jsonl(config.bfq_profile, config.bfq_lora_config)
-            s = cost.step
-            print(f"[BFQ] token cost model {cost.label}: prefill={cost.prefill_tok_ms:.3f}ms/tok, "
-                  + ", ".join(f"b={b}:{ms:.1f}ms" for b, ms in zip(s.batch_sizes, s.batch_ms_list)))
+            print(f"[BFQ] token cost model {cost.label}: c0={cost.c0:.2f}ms/pass, "
+                  f"c_p={cost.c_p:.4f}ms/prompt token, c_d={cost.c_d:.4f}ms/output token")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             return TokenBFQPolicy(cost, weights=inv_weights)
         if config.scheduler_policy == "bfq":

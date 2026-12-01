@@ -719,27 +719,32 @@ class VTCPolicy:
 
 
 class LLMTokenCostModel:
-    """Profiled per-token costs of an LLM backbone, in ms, for token BFQ.
+    """Profiled costs of an LLM backbone pass, in ms, for token BFQ.
 
-    Read from an experiments/lora_cost_attribution raw.jsonl (one fixed
-    batch of b requests per run, every decode step at size b):
-        base(b)       step time at batch size b = tpot_ms_median of the
-                      chosen config (default C: rank-8 engine, every request
-                      on a rank-8 adapter, the qwenA/qwenB case)
-        decode(b)     base(b) / b per token
-        prefill       ttft_ms_median at the smallest profiled b / prompt_len,
-                      per prompt token
-    base(b) is interpolated as BatchCostModel does (proportional beyond the
-    largest profiled size, i.e. the per-token cost stays at its last value).
+    A pass (engine step) costs a fixed part c0, paid once per pass (mainly
+    reading the weights), plus c_p per prompt token and c_d per output token
+    in it. Fitted from an experiments/lora_cost_attribution raw.jsonl, in
+    which each run is one batch of b requests with prompt_len L:
+        c0, c_d   intercept and slope of the decode step time (tpot_ms_median)
+                  against b: a decode step at batch b runs b output tokens
+        c_p       slope of the prefill step time (TTFT) against its prompt
+                  tokens b*L, over steps of >= min_prefill_tokens tokens.
+                  Smaller prefills are dominated by the engine's first-token
+                  latency, not by GPU work, so they are left out.
+    The config chosen (default C: rank-8 engine, every request on a rank-8
+    adapter) is the backbone the costs describe; a vFM's adapter cost beyond
+    that is a_i (TokenBFQPolicy, adapter_ms).
     """
 
-    def __init__(self, step: "BatchCostModel", prefill_tok_ms: float, label: str = ""):
-        self.step = step
-        self.prefill_tok_ms = float(prefill_tok_ms)
+    def __init__(self, c0: float, c_p: float, c_d: float, label: str = ""):
+        self.c0 = float(c0)
+        self.c_p = float(c_p)
+        self.c_d = float(c_d)
         self.label = label
 
     @classmethod
-    def from_jsonl(cls, path: str, config: str = "C", model: str | None = None) -> "LLMTokenCostModel":
+    def from_jsonl(cls, path: str, config: str = "C", model: str | None = None,
+                   min_prefill_tokens: int = 2048) -> "LLMTokenCostModel":
         import json
         import statistics
 
@@ -757,55 +762,116 @@ class LLMTokenCostModel:
         if not rows:
             raise ValueError(f"BFQ profile {path}: no rows for config={config!r}"
                              + (f" model={model!r}" if model else ""))
-        by_b: Dict[int, list] = {}
-        for r in rows:
-            by_b.setdefault(int(r["batch_size"]), []).append(r)
-        sizes = sorted(by_b)
-        step_ms = [statistics.median(r["tpot_ms_median"] for r in by_b[b]) for b in sizes]
+
         def ttft(r):   # per-rep medians, as lora_fair_share/cost_model.py reads them
             if r.get("ttft_ms_median") is not None:
                 return float(r["ttft_ms_median"])
             return statistics.median(x["ttft_ms_median"] for x in r["reps"])
-        first = by_b[sizes[0]]
-        prefill = statistics.median(ttft(r) / max(1, int(r["prompt_len"])) for r in first)
+
+        by_b: Dict[int, list] = {}
+        for r in rows:
+            by_b.setdefault(int(r["batch_size"]), []).append(r)
+        sizes = sorted(by_b)
+        if len(sizes) < 2:
+            raise ValueError(f"BFQ profile {path}: need >= 2 batch sizes, have {sizes}")
+        dec = [(b, statistics.median(r["tpot_ms_median"] for r in by_b[b])) for b in sizes]
+        c_d, c0 = _fit_line(dec)
+        pre = [(b * int(by_b[b][0]["prompt_len"]), statistics.median(ttft(r) for r in by_b[b]))
+               for b in sizes]
+        big = [p for p in pre if p[0] >= min_prefill_tokens]
+        if len(big) < 2:
+            big = sorted(pre)[-2:]   # too few large prefills: the two largest
+        c_p, _ = _fit_line(big)
         label = f"{rows[0].get('model', '?')}/config={config}"
-        return cls(BatchCostModel(sizes, step_ms, label=label), prefill, label=label)
-
-    def decode_tok_ms(self, b: int) -> float:
-        return self.step.per_request_ms(max(1, int(b)))
+        return cls(c0, c_p, c_d, label=label)
 
 
-class TokenBFQPolicy(TokenSTFQPolicy):
+def _fit_line(points: list) -> tuple[float, float]:
+    """Least-squares (slope, intercept) of y against x for [(x, y), ...]."""
+    n = len(points)
+    mx = sum(x for x, _ in points) / n
+    my = sum(y for _, y in points) / n
+    sxx = sum((x - mx) ** 2 for x, _ in points)
+    slope = sum((x - mx) * (y - my) for x, y in points) / sxx if sxx else 0.0
+    return slope, my - slope * mx
+
+
+class TokenBFQPolicy:
     """Batch-aware Fair Queueing for step-driven LLM engines (token BFQ).
 
-    TokenSTFQPolicy's tags, charged with the profiled cost instead of VTC's
-    constants (lora_fair_share's bfq_stfq):
-        admission  F_t = S_t + prompt_tokens x prefill_tok_ms / w_t
-        each step  F_t += decoded_tokens x base(b) / b / w_t, b = the step's
-                   decode batch size (llm_loop passes it)
-    Every task in a step pays the same per-token cost base(b)/b, so a step's
-    decode charges add up to its profiled time base(b).
+    STFQ tags as TokenSTFQPolicy, charged with the profiled cost of a pass
+    (LLMTokenCostModel: c0 per pass, c_p per prompt token, c_d per output
+    token) and each vFM's adapter cost a_i per token:
+        pick       the ready task with the smallest start tag S = max(V, F_t)
+                   (ties rotate); V <- S
+        admission  F_t = S + L x (c_p + a_t) / w_t, L = prompt tokens: the
+                   prompt's own cost, known now and seen by the next pick
+        each pass  (on_step) every token in the pass pays its share c0/n of
+                   the fixed part, n = tokens in the pass, and every output
+                   token also pays c_d + a_t
+    So a pass's charges add up to its profiled cost. Weights: w = 1/rps from
+    task rates, else 1.
     """
 
-    def __init__(self, cost: LLMTokenCostModel, weights: Dict[str, float] | None = None):
-        super().__init__(weights=weights, prefill_cost=cost.prefill_tok_ms, decode_cost=0.0)
+    def __init__(self, cost: LLMTokenCostModel, weights: Dict[str, float] | None = None,
+                 adapter_ms: Dict[str, float] | None = None):
         self.cost = cost
+        self._weights: Dict[str, float] = dict(weights or {})
+        self.adapter_ms: Dict[str, float] = dict(adapter_ms or {})   # a_i per token, default 0
+        self._f: Dict[str, float] = {}
+        self._v: float = 0.0
+        self._order: list[str] = []
+        self._rr: int = 0
         self.service_ms: Dict[str, float] = {}   # unweighted profiled ms charged per task
 
+    def _weight(self, task: str) -> float:
+        return max(self._weights.get(task, 1.0), 1e-9)
+
+    def set_weight(self, task: str, weight: float) -> None:
+        self._weights[task] = max(weight, 1e-6)
+
+    def finish_tags(self) -> Dict[str, float]:
+        return dict(self._f)
+
+    def _charge(self, task: str, ms: float) -> None:
+        self._f[task] += ms / self._weight(task)
+        self.service_ms[task] = self.service_ms.get(task, 0.0) + ms
+
     def select(self, queues: dict[str, deque], max_batch_size: int) -> list[RequestEnvelope]:
-        picked = super().select(queues, max_batch_size)
-        for req in picked:
+        picked: list[RequestEnvelope] = []
+        while len(picked) < max_batch_size:
+            ready = [t for t, q in queues.items() if q]
+            if not ready:
+                break
+            for t in ready:
+                if t not in self._f:
+                    self._f[t] = 0.0
+                    self._order.append(t)
+            n = len(self._order)
+            rank = {t: (self._order.index(t) - self._rr) % n for t in ready}
+            start = {t: max(self._v, self._f[t]) for t in ready}
+            t = min(ready, key=lambda c: (start[c], rank[c]))
+            req = queues[t].popleft()
+            picked.append(req)
+            self._v = start[t]
+            self._rr = (self._order.index(t) + 1) % n
+            self._f[t] = start[t]
             n_prompt = getattr(req, "n_prompt", 0) or 0
-            self.service_ms[req.task] = (self.service_ms.get(req.task, 0.0)
-                                         + n_prompt * self.prefill_cost)
+            self._charge(t, n_prompt * (self.cost.c_p + self.adapter_ms.get(t, 0.0)))
         return picked
 
-    def on_decode(self, task: str, n_tokens: int, b: int | None = None) -> None:
-        if n_tokens <= 0 or task not in self._f:
+    def on_step(self, output_tokens: Dict[str, int], prompt_tokens: Dict[str, int]) -> None:
+        """Charge one pass: output_tokens / prompt_tokens per task that ran in it."""
+        n = sum(output_tokens.values()) + sum(prompt_tokens.values())
+        if n <= 0:
             return
-        c = n_tokens * self.cost.decode_tok_ms(b or 1)
-        self._f[task] += c / self._weight(task)
-        self.service_ms[task] = self.service_ms.get(task, 0.0) + c
+        share = self.cost.c0 / n
+        for t in set(output_tokens) | set(prompt_tokens):
+            if t not in self._f:
+                continue
+            k_out = output_tokens.get(t, 0)
+            k_all = k_out + prompt_tokens.get(t, 0)
+            self._charge(t, k_all * share + k_out * (self.cost.c_d + self.adapter_ms.get(t, 0.0)))
 
 
 class BatchCostModel:

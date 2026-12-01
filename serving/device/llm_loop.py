@@ -10,10 +10,12 @@ That puts admission and charging in our hands at every step:
             engine. vLLM's own waiting queue never holds more than queue_k, so
             its FCFS order cannot override the policy, and the engine's batch
             is kept full (work conserving).
-    step    one engine iteration; each request's decode tokens (all but its
-            first, which its prefill produced) are charged to its task with
-            policy.on_decode(task, n_tokens, b), b = requests decoding in the
-            step; finished requests are handed to on_done.
+    step    one engine iteration, then its accounting: the policy's
+            on_step(output_tokens, prompt_tokens) per task (token BFQ:
+            charges the whole pass), or else on_decode(task, n_tokens, b)
+            for each task's output tokens (VTC, token STFQ). A request's first
+            output token comes out of its prompt pass and counts with the
+            prompt. Finished requests are handed to on_done.
 
 The loop does not own a thread. Shared mode runs it in a thread of its own
 (runtime.VLLMRuntime); process mode runs it as the backbone process's main
@@ -38,7 +40,7 @@ class LLMStepLoop:
                  image_of=None):
         """
         runtime    VLLMRuntime loaded with engine="step" (llm_add, llm_step, ...)
-        policy     a scheduler.py policy; on_decode(task, n, b) is called if it has one
+        policy     a scheduler.py policy; on_step or on_decode is called if it has one
         queues     TenantQueues of RequestEnvelopes (task, n_prompt attribute)
         prompt_of  env -> prompt token ids (list of int)
         on_done    (env, token_ids, admit_ns, end_ns) for a finished request
@@ -111,7 +113,8 @@ class LLMStepLoop:
         # were prefilling (V1 mixes prefill and decode in one step, so
         # skipping whole steps that contain a prefill, as lora_fair_share did
         # on V0, would leave most decode tokens uncharged).
-        decoded = defaultdict(int)
+        decoded = defaultdict(int)     # output tokens per task (first token excluded)
+        prompted = defaultdict(int)    # prompt tokens per task of prompts done in this step
         n_decoding = 0
         for o in outs:
             entry = self._running.get(o.request_id)
@@ -120,6 +123,10 @@ class LLMStepLoop:
             env, admit_ns, seen = entry
             ids = o.outputs[0].token_ids
             n = len(ids)
+            if seen == 0 and n > 0:
+                # Its prompt ran (its last chunk did, under chunked prefill:
+                # the whole prompt is counted in this step).
+                prompted[env.task] += getattr(env, "n_prompt", 0) or 0
             k = n - max(seen, 1)
             if k > 0:
                 decoded[env.task] += k
@@ -128,10 +135,15 @@ class LLMStepLoop:
             if o.finished:
                 del self._running[o.request_id]
                 self.on_done(env, list(ids), admit_ns, end_ns)
-        # b = requests that decoded in this step (the decode batch size the
-        # token-BFQ cost base(b)/b is profiled at).
+        # Token BFQ charges the whole pass (on_step: prompt and output tokens);
+        # VTC / token STFQ charge output tokens (on_decode, b = requests that
+        # decoded in this step).
+        on_step = getattr(self.policy, "on_step", None)
         on_decode = getattr(self.policy, "on_decode", None)
-        if on_decode is not None and n_decoding:
+        if on_step is not None:
+            if decoded or prompted:
+                on_step(dict(decoded), dict(prompted))
+        elif on_decode is not None and n_decoding:
             for task, k in decoded.items():
                 on_decode(task, k, n_decoding)
         # Safety net: requests we track but the engine no longer has.
