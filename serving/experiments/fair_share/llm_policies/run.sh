@@ -36,9 +36,9 @@
 #        adapter on every request: how these servers run qwenA/qwenB).
 #        Profile on the GPU you run on (see the README line below).
 #
-# FMVisor slots: FM_SLOTS defaults to the engine's batch cap (256), so a
-# task's slots never limit what the policy can admit: only the policy differs
-# between the FMVisor arms and the shared engine.
+# FMVisor slots: FM_SLOTS defaults to twice the engine's batch cap (512). A
+# slot is held from queueing to completion, so with only the cap a task running
+# near it has no slots left to queue in, and the policy cannot keep its share.
 #
 # Rates: VICTIM_RPS_PHASES / AGGRESSOR_RPS_PHASES / PHASE_DURATIONS (default
 # 35 / 35 / 180, one phase). PROBE=1 instead measures capacity first (S-BE
@@ -68,7 +68,7 @@
 #   CONDITIONS no_sharing,no_sharing_tpc,fcfs,fmvisor_fcfs,fmvisor_vtc,fmvisor
 #   MAX_NEW_TOKENS 32   MAX_MODEL_LEN 512   GPU_MEM_UTIL 0.85   MAX_NUM_SEQS (vLLM's 256)
 #   VLLM_ENGINE v1   VLLM_V1_MP 1   VLLM_PREFIX_CACHING off   LLM_QUEUE_K 1
-#   FM_SLOTS (MAX_NUM_SEQS or 256)   FM_BACKLOG_CAP 102400   FM_MAX_PROMPT_LEN 256
+#   FM_SLOTS (2 x MAX_NUM_SEQS, i.e. 512)   FM_BACKLOG_CAP 102400   FM_MAX_PROMPT_LEN 256
 #   BFQ_PROFILE experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl
 #   BFQ_LORA_CONFIG C
 #   WARMUP_BURST_SECS 15   DEVICE_STARTUP_WAIT 300   DEPLOY_TIMEOUT 1800
@@ -136,7 +136,11 @@ VLLM_ENGINE="${VLLM_ENGINE:-v1}"
 VLLM_V1_MP="${VLLM_V1_MP:-1}"
 VLLM_PREFIX_CACHING="${VLLM_PREFIX_CACHING:-off}"   # 8 prompts per task: a prefix cache makes prefill ~free
 LLM_QUEUE_K="${LLM_QUEUE_K:-1}"
-FM_SLOTS="${FM_SLOTS:-${MAX_NUM_SEQS:-256}}"   # = the engine's batch cap: slots never bind
+# A slot is held from queueing to completion, so a task needs more slots than the
+# engine's batch cap to keep a queue behind a large running share: 2x the cap.
+# With exactly the cap, a task's queue empties whenever it runs near the cap and
+# its free engine slots go to the other task (BFQ fell to 1.5:1 at 3:1 weights).
+FM_SLOTS="${FM_SLOTS:-$(( 2 * ${MAX_NUM_SEQS:-256} ))}"
 FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-102400}"           # as the shared arms' queue, so FMVisor does not shed load they keep
 FM_MAX_PROMPT_LEN="${FM_MAX_PROMPT_LEN:-256}"
 BFQ_PROFILE="${BFQ_PROFILE:-experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl}"
