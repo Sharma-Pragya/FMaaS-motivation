@@ -21,8 +21,10 @@ Messages on sched_q[i] (task i -> here):
     ("alloc", x_shape, x_dtype, m_shape, m_dtype)  first request of the task:
         allocate lane i's pool (one dry-run forward gives the feature shape),
         answer ("pool", x, mask, feat) or ("pool_error", why) on done_q[i].
-    ("slot", j, enqueued_at)  x[j] (and mask[j]) hold a request, already
-        copied and synchronized by the task: queue it.
+    ("slot", j, enqueued_at[, n_prompt, max_new_tokens])  x[j] (and mask[j])
+        hold a request, already copied and synchronized by the task: queue
+        it. LLM tasks add the prompt length and the output length (0 = the
+        server's --max-new-tokens).
 Messages on done_q[i] (here -> task i):
     ("pool", x, mask, feat) / ("pool_error", why)
     ("feat", feat)                after swap_backbone: new feature pool
@@ -259,6 +261,13 @@ def backbone_proc_main(
                 if not isinstance(n_prompt, int) or not 0 < n_prompt <= cap:
                     raise ValueError(f"bad prompt length {n_prompt!r}")
                 env.n_prompt = n_prompt
+            if len(msg) > 4:
+                # Output length; llm_add caps it at --max-new-tokens (the
+                # width of the lane's output slots).
+                max_new = msg[4]
+                if not isinstance(max_new, int) or max_new < 0:
+                    raise ValueError(f"bad output length {max_new!r}")
+                env.max_new_tokens = max_new or None
             tenant_queues.push(env)
             if isinstance(policy, STFQPolicy):
                 policy.assign_start_time(env)

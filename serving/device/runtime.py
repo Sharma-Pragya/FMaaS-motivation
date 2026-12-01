@@ -836,10 +836,14 @@ class VLLMRuntime(BaseRuntime):
         torch.cuda.current_stream(self._loader.device).synchronize()
         return t
 
-    def llm_add(self, request_id: str, token_ids, task: str | None, image=None) -> None:
+    def llm_add(self, request_id: str, token_ids, task: str | None, image=None,
+                max_new_tokens: int | None = None) -> None:
         """Add one request. image (VLM): the request's image, a tensor on any
         device; read back to the CPU and handed to vLLM as multi_modal_data,
-        whose processor expands the prompt's image placeholder."""
+        whose processor expands the prompt's image placeholder.
+        max_new_tokens: this request's output length, capped at the server's
+        --max-new-tokens (process mode sizes its output slots by that); None
+        = the server's setting."""
         from vllm.inputs import TokensPrompt
         model = self.pipeline.model_instance
         adapter_name = self._loader.adapters.get(task) if task and self._loader.adapters else None
@@ -851,8 +855,24 @@ class VLLMRuntime(BaseRuntime):
         elif self.is_vlm:
             raise RuntimeError("vlm_request_missing_image")
         self._llm_engine().add_request(
-            request_id, prompt, self._step_sp,
+            request_id, prompt, self._sampling_for(max_new_tokens),
             lora_request=model.lora_request(adapter_name))
+
+    def _sampling_for(self, max_new_tokens: int | None):
+        """The server's SamplingParams, or a copy with this request's output
+        length (cached per length)."""
+        cap = self._step_sp.max_tokens
+        if not max_new_tokens or max_new_tokens <= 0 or max_new_tokens >= cap:
+            return self._step_sp
+        cache = self.__dict__.setdefault("_sp_by_len", {})
+        sp = cache.get(max_new_tokens)
+        if sp is None:
+            from vllm import SamplingParams
+            base = self._step_sp
+            sp = SamplingParams(temperature=base.temperature, max_tokens=int(max_new_tokens),
+                                ignore_eos=base.ignore_eos, detokenize=False)
+            cache[max_new_tokens] = sp
+        return sp
 
     def llm_step(self) -> list:
         return self._llm_engine().step()
@@ -954,7 +974,7 @@ class VLLMRuntime(BaseRuntime):
             self._step = None
 
     async def _infer_step(self, req_id: int, prompt: str, task: str | None,
-                          x=None) -> dict:
+                          x=None, max_new_tokens: int | None = None) -> dict:
         import asyncio
         from device.scheduler import RequestEnvelope
         if self._step is None:
@@ -975,6 +995,7 @@ class VLLMRuntime(BaseRuntime):
         env.prompt_ids = ids
         env.n_prompt = n_prompt
         env.image = image
+        env.max_new_tokens = max_new_tokens
         self._step["inbox"].put(env)
         text, admit_ns, end_ns, dec_ns = await fut
         return {
@@ -988,7 +1009,7 @@ class VLLMRuntime(BaseRuntime):
         }
 
     async def infer(self, req_id: int, prompt: str, task: str | None = None,
-                    x=None) -> dict:
+                    x=None, max_new_tokens: int | None = None) -> dict:
         """Single prompt → generated text. Multiple concurrent calls are
         batched at the iteration level by vLLM's AsyncLLMEngine — true
         continuous batching with no extra logic needed here. If `task` maps
@@ -1001,7 +1022,8 @@ class VLLMRuntime(BaseRuntime):
         if self.pipeline is None:
             raise RuntimeError("vllm_model_not_loaded")
         if self.driver == "step":
-            return await self._infer_step(req_id, prompt, task, x=x)
+            return await self._infer_step(req_id, prompt, task, x=x,
+                                          max_new_tokens=max_new_tokens)
         adapter_name = None
         if task and self._loader.adapters:
             adapter_name = self._loader.adapters.get(task)

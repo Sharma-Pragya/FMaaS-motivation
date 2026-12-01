@@ -87,6 +87,8 @@ class RuntimeServerConfig:
     bfq_backbone: str = None             # scheduler_policy=bfq: backbone name as in the CSV (e.g. momentlarge)
     bfq_tpc_count: int = None            # scheduler_policy=bfq: CSV tpc_count rows to use (None = most profiled)
     max_lora_rank: int = None            # vllm multi-LoRA: engine max_lora_rank (None = runtime's 64)
+    bfq_adapter_ms: str = None           # scheduler_policy=bfq, vllm: "task=ms,..." extra cost per
+                                         # token of a task's adapter over the profiled backbone (a_i)
     bfq_lora_config: str = "C"           # scheduler_policy=bfq, vllm: lora_cost_attribution config
                                          # whose step time is base(b) (C = rank-8 adapter on every request)
 
@@ -234,7 +236,14 @@ class EdgeRuntimeApplication:
             print(f"[BFQ] token cost model {cost.label}: c0={cost.c0:.2f}ms/pass, "
                   f"c_p={cost.c_p:.4f}ms/prompt token, c_d={cost.c_d:.4f}ms/output token")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
-            return TokenBFQPolicy(cost, weights=inv_weights)
+            adapter_ms = {}
+            for item in (config.bfq_adapter_ms or "").split(","):
+                if item.strip():
+                    t, ms = item.split("=", 1)
+                    adapter_ms[t.strip()] = float(ms)
+            if adapter_ms:
+                print(f"[BFQ] adapter cost per token (ms): {adapter_ms}")
+            return TokenBFQPolicy(cost, weights=inv_weights, adapter_ms=adapter_ms)
         if config.scheduler_policy == "bfq":
             # Request-level BFQ: STFQ charged with the profiled amortized
             # backbone cost base(b)/b. Weights as stfq: w = 1/rps.
@@ -412,9 +421,12 @@ class EdgeRuntimeApplication:
             # x is the image for VLM backbones (None for text LLMs). The
             # runtime decides how to use it from the backbone's model_category.
             x = _decode_tensor(request.x)
+            # Per-request output length (step driver); unset = the server's.
+            max_new = request.max_new_tokens if request.HasField("max_new_tokens") else None
             if self.admission is not None:
                 return await self.admission.submit(request.req_id, prompt, request.task, x=x)
-            return await self.runtime.infer(request.req_id, prompt, request.task, x=x)
+            return await self.runtime.infer(request.req_id, prompt, request.task, x=x,
+                                            max_new_tokens=max_new)
         if self.isolation_mode == "none":
             # Direct path: no queue, call runtime.run_batch() inline
             x        = _decode_tensor(request.x)

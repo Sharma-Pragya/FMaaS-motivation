@@ -23,6 +23,9 @@ message InferRequest {
   TensorPayload x = 3;
   optional TensorPayload mask = 4;
   optional string question = 5;
+  // LLM: tokens to generate for this request (capped at the server's
+  // --max-new-tokens); unset = the server's setting.
+  optional int32 max_new_tokens = 6;
 }
 
 message InferResponse {

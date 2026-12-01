@@ -60,6 +60,7 @@ class TaskInferMsg:
     mask_dtype: str = "float32"
     enqueued_at: float = 0.0   # wall time set by gRPC process on arrival
     question: str = ""         # LLM tasks: the prompt (no tensor input)
+    max_new_tokens: int = 0    # LLM tasks: this request's output length (0 = server's)
 
 
 @dataclass
@@ -94,6 +95,7 @@ class _Pending:
     x: np.ndarray              # [1, *x_shape]
     m: object                  # np.ndarray [1, *m_shape] or None
     enqueued_at: float
+    max_new_tokens: int = 0    # LLM: output length (0 = server's)
 
 
 # ---------------------------------------------------------------------------
@@ -305,7 +307,8 @@ def task_proc_main(
                 why = "queue_full"
             else:
                 why = None
-                overflow.append(_Pending(msg.req_id, key, x, m, msg.enqueued_at))
+                overflow.append(_Pending(msg.req_id, key, x, m, msg.enqueued_at,
+                                         getattr(msg, "max_new_tokens", 0) or 0))
                 if pool_state[0] == "none":
                     pool_state[0] = "pending"
                     sched_q.put(("alloc", *key))
@@ -346,7 +349,8 @@ def task_proc_main(
             # input must be in the pool before the backbone reads it.
             copy_stream.synchronize()
         if llm["tok"] is not None:
-            sched_q.put(("slot", j, p.enqueued_at, int(p.m[0, 0])))   # + prompt length
+            # + prompt length, + output length (0 = the server's)
+            sched_q.put(("slot", j, p.enqueued_at, int(p.m[0, 0]), int(p.max_new_tokens)))
         else:
             sched_q.put(("slot", j, p.enqueued_at))
 

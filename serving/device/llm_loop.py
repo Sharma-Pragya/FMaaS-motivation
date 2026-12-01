@@ -85,10 +85,14 @@ class LLMStepLoop:
                 self._next_id += 1
                 try:
                     ids = self.prompt_of(env)
+                    # Per-request output length, if the request carries one.
+                    extra = {}
+                    if getattr(env, "max_new_tokens", None):
+                        extra["max_new_tokens"] = env.max_new_tokens
                     if self.image_of is not None:
-                        self.runtime.llm_add(rid, ids, env.task, image=self.image_of(env))
+                        self.runtime.llm_add(rid, ids, env.task, image=self.image_of(env), **extra)
                     else:
-                        self.runtime.llm_add(rid, ids, env.task)
+                        self.runtime.llm_add(rid, ids, env.task, **extra)
                 except Exception as exc:
                     self.on_error([env], f"admit_error: {str(exc)[:200]}")
                     continue

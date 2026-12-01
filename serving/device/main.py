@@ -85,6 +85,7 @@ def main():
     parser.add_argument("--scheduler-policy", choices=["fifo", "round_robin", "wfq", "token_bucket", "saba", "deadline_split","stfq","token_stfq","bfq","vtc"], default="stfq", help="Batch scheduling policy: fifo, round_robin, wfq, token_bucket, saba, deadline_split (deadline-driven batch splitting), stfq (request-level), token_stfq (token-level STFQ; vllm with --vllm-driver step only), bfq (batch-aware fair queueing charged with the profiled cost; pytorch: needs --bfq-profile CSV and --bfq-backbone; vllm step driver: token BFQ, needs --bfq-profile lora_cost_attribution raw.jsonl), or vtc (Virtual Token Counter; vllm with --vllm-driver step only).")
     parser.add_argument("--bfq-profile", type=str, default=None, help="bfq: planner/profiler CSV (combined_metrics_*.csv) with backbone_mean_ms per inference_batch_size.")
     parser.add_argument("--bfq-backbone", type=str, default=None, help="bfq: backbone name as it appears in the profile CSV (e.g. momentlarge).")
+    parser.add_argument("--bfq-adapter-ms", type=str, default=None, help="bfq with vllm: per-task adapter cost per token over the profiled backbone, \"task=ms,...\" (a_i; default 0).")
     parser.add_argument("--bfq-lora-config", type=str, default="C", help="bfq with vllm: lora_cost_attribution config whose step time is base(b) (default C: rank-8 adapter on every request).")
     parser.add_argument("--bfq-tpc-count", type=int, default=None, help="bfq: profile rows with this tpc_count (default: the most TPCs profiled, i.e. the full GPU).")
     parser.add_argument("--task-rates", type=str, default=None, help="Comma-separated task:rps pairs e.g. ecgclass:10,gestureclass:100 — used by WFQ/TokenBucket policies.")
@@ -158,6 +159,7 @@ def main():
                 bfq_backbone=args.bfq_backbone,
                 bfq_tpc_count=args.bfq_tpc_count,
                 bfq_lora_config=args.bfq_lora_config,
+                bfq_adapter_ms=args.bfq_adapter_ms,
             ),
             bootstrap_json=_resolve_bootstrap_json(args),
         )
