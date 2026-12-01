@@ -1,0 +1,19 @@
+{
+  "run": "fmvisor_fcfs",
+  "backbone": "qwen2.5-3b",
+  "victim_rps_phases": "128.7",
+  "aggressor_rps_phases": "128.7",
+  "phase_durations": "180",
+  "max_new_tokens": 32,
+  "ignore_eos": true,
+  "staging": "gpu",
+  "vllm_engine": "v1",
+  "max_lora_rank": 8,
+  "condition": "FMVisor-FCFS",
+  "scheduler": "fifo",
+  "isolation_mode": "process",
+  "worker_mode": "inline",
+  "task_rates": "qwenA:1,qwenB:1",
+  "bfq_profile": "",
+  "cuda_device": "cuda:0"
+}
