@@ -1,0 +1,49 @@
+{
+  "condition": "fmvisor",
+  "task_set": "tsfm",
+  "tasks": [
+    "ecgclass__app1",
+    "gestureclass__app1",
+    "heartrate__app1",
+    "diasbp__app1",
+    "sysbp__app1",
+    "etth1fore__app1",
+    "weatherfore__app1",
+    "trafficfore__app1",
+    "eclfore__app1",
+    "exchangefore__app1",
+    "ecgclass__app2",
+    "gestureclass__app2",
+    "heartrate__app2",
+    "diasbp__app2",
+    "sysbp__app2",
+    "etth1fore__app2",
+    "weatherfore__app2",
+    "trafficfore__app2"
+  ],
+  "num_tasks": 18,
+  "backbone": "momentlarge",
+  "rps_per_task": 5.0,
+  "phase_duration_s": 120.0,
+  "reason": "warmup_failure",
+  "detail": "2/18 slots failed the 15.0s warmup burst (median healthy slot: 63 requests)",
+  "warmup_burst_secs": 15.0,
+  "slots_total": 18,
+  "slots_dead": 2,
+  "median_slot_requests": 63,
+  "min_required_requests": 3.1500000000000004,
+  "dead_slots": [
+    {
+      "slot": "trafficfore__app2",
+      "task": "trafficfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:trafficfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:trafficfore__app2\"}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app2",
+      "task": "weatherfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:weatherfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:weatherfore__app2\"}\"\n>"
+    }
+  ]
+}

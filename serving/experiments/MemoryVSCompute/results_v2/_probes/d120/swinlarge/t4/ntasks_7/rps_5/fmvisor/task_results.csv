@@ -1,0 +1,8 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms,avg_gpu_alloc_peak_mb,max_gpu_alloc_peak_mb
+nyudepth__app1,fmvisor,535,4.8636,225.714,197.47,550.781,669.846,146.43,143.294,0.0,1.499,69.371,0.0,79.284,0.0,0.0
+vocseg__app1,fmvisor,591,5.3727,244.264,217.67,534.339,710.887,159.984,155.145,0.0,1.935,72.042,0.0,84.28,0.0,0.0
+nyudepth__app2,fmvisor,591,5.3727,240.637,212.672,533.767,712.463,158.876,154.421,0.0,1.741,71.645,0.0,81.762,0.0,0.0
+vocseg__app2,fmvisor,566,5.1455,238.367,203.188,552.47,693.461,156.84,153.315,0.0,1.671,69.791,0.0,81.526,0.0,0.0
+nyudepth__app3,fmvisor,566,5.1455,237.134,199.769,550.053,693.118,156.973,153.828,0.0,1.457,70.808,0.0,80.161,0.0,0.0
+vocseg__app3,fmvisor,571,5.1909,233.953,197.183,511.15,708.774,153.148,148.387,0.0,1.987,68.628,0.0,80.805,0.0,0.0
+nyudepth__app4,fmvisor,571,5.1909,230.519,195.823,508.676,708.307,152.313,148.028,0.0,1.733,68.631,0.0,78.206,0.0,0.0

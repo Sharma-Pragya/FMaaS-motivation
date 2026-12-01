@@ -1,0 +1,9 @@
+{
+  "reason": "latency",
+  "window_mean_ms": 573.4,
+  "oldest_in_flight_ms": 1082.0,
+  "abort_latency_ms": 400.0,
+  "windows": 3,
+  "window_s": 10.0,
+  "elapsed_s": 40.0
+}

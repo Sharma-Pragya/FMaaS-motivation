@@ -1,0 +1,59 @@
+{
+  "condition": "no_sharing_tpc",
+  "task_set": "tsfm",
+  "tasks": [
+    "ecgclass",
+    "gestureclass",
+    "heartrate",
+    "diasbp",
+    "sysbp",
+    "etth1fore",
+    "weatherfore",
+    "trafficfore",
+    "eclfore",
+    "exchangefore"
+  ],
+  "num_tasks": 10,
+  "backbone": "momentlarge",
+  "rps_per_task": 5.0,
+  "phase_duration_s": 30.0,
+  "reason": "warmup_failure",
+  "detail": "5/10 slots failed the 15.0s warmup burst (median healthy slot: 37 requests)",
+  "warmup_burst_secs": 15.0,
+  "slots_total": 10,
+  "slots_dead": 5,
+  "median_slot_requests": 37,
+  "min_required_requests": 1.85,
+  "dead_slots": [
+    {
+      "slot": "ecgclass",
+      "task": "ecgclass",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8000: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8000: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore",
+      "task": "exchangefore",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass",
+      "task": "gestureclass",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8001: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8001: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "heartrate",
+      "task": "heartrate",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8002: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8002: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore",
+      "task": "trafficfore",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8007: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8007: Failed to connect to remote host: Connection refused\", grpc_status:14}\"\n>"
+    }
+  ]
+}

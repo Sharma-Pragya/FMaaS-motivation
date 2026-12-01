@@ -1,0 +1,125 @@
+{
+  "condition": "no_sharing",
+  "task_set": "tsfm",
+  "tasks": [
+    "ecgclass__app1",
+    "gestureclass__app1",
+    "heartrate__app1",
+    "diasbp__app1",
+    "sysbp__app1",
+    "etth1fore__app1",
+    "weatherfore__app1",
+    "trafficfore__app1",
+    "eclfore__app1",
+    "exchangefore__app1",
+    "ecgclass__app2",
+    "gestureclass__app2",
+    "heartrate__app2",
+    "diasbp__app2",
+    "sysbp__app2",
+    "etth1fore__app2",
+    "weatherfore__app2",
+    "trafficfore__app2",
+    "eclfore__app2",
+    "exchangefore__app2",
+    "ecgclass__app3",
+    "gestureclass__app3",
+    "heartrate__app3",
+    "diasbp__app3",
+    "sysbp__app3",
+    "etth1fore__app3",
+    "weatherfore__app3",
+    "trafficfore__app3"
+  ],
+  "num_tasks": 28,
+  "backbone": "momentlarge",
+  "rps_per_task": 5.0,
+  "phase_duration_s": 30.0,
+  "reason": "warmup_failure",
+  "detail": "13/28 slots failed the 15.0s warmup burst (median healthy slot: 128 requests)",
+  "warmup_burst_secs": 15.0,
+  "slots_total": 28,
+  "slots_dead": 13,
+  "median_slot_requests": 128,
+  "min_required_requests": 6.4,
+  "dead_slots": [
+    {
+      "slot": "diasbp__app3",
+      "task": "diasbp__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app1",
+      "task": "ecgclass__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8000: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8000: Failed to connect to remote host: Connection refused\", grpc_status:14}\"\n>"
+    },
+    {
+      "slot": "eclfore__app1",
+      "task": "eclfore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8008: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8008: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app3",
+      "task": "etth1fore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app1",
+      "task": "gestureclass__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8001: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8001: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app2",
+      "task": "gestureclass__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8011: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8011: Failed to connect to remote host: Connection refused\", grpc_status:14}\"\n>"
+    },
+    {
+      "slot": "heartrate__app1",
+      "task": "heartrate__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8002: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8002: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "heartrate__app2",
+      "task": "heartrate__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8012: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8012: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app1",
+      "task": "sysbp__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8004: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv4:127.0.0.1:8004: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app3",
+      "task": "sysbp__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app1",
+      "task": "trafficfore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNAVAILABLE\n\tdetails = \"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8007: Failed to connect to remote host: Connection refused\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:14, grpc_message:\"failed to connect to all addresses; last error: UNKNOWN: ipv6:%5B::1%5D:8007: Failed to connect to remote host: Connection refused\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app3",
+      "task": "trafficfore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app3",
+      "task": "weatherfore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: pipeline_not_loaded: backbone has not been loaded yet\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: pipeline_not_loaded: backbone has not been loaded yet\", grpc_status:2}\"\n>"
+    }
+  ]
+}
