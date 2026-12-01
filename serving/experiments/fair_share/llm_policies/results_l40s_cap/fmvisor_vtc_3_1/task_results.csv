@@ -1,3 +1,3 @@
 task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
-qwenA,FMVisor-VTC,21890,128.7647,40045.716,40349.114,69064.601,71455.933,2039.929,2039.929,0.0,0.525,37989.995,0.0,38005.787
-qwenB,FMVisor-VTC,21813,128.3118,162038.634,187234.437,187702.306,187854.245,1981.865,1981.865,0.0,0.497,160046.657,0.0,160056.77
+qwenA,FMVisor-VTC,21890,128.7647,39299.367,39655.076,67971.948,70812.494,2069.816,2069.816,0.0,0.652,37212.769,0.0,37229.551
+qwenB,FMVisor-VTC,21813,128.3118,167770.297,191233.556,192245.325,192556.123,2039.502,2039.502,0.0,0.753,165718.487,0.0,165730.795
