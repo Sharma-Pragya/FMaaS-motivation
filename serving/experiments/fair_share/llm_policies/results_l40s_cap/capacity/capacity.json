@@ -1,0 +1,9 @@
+{
+  "capacity_rps": 151.46666666666667,
+  "completed": {
+    "qwenA": 4604,
+    "qwenB": 4484
+  },
+  "probe_secs": 60.0,
+  "concurrency": 256
+}

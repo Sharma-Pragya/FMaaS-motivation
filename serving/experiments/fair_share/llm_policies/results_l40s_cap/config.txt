@@ -1,0 +1,37 @@
+Experiment config - Mon Nov 30 08:52:29 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 04:27:50 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
+
+----------------------------------------------------------------
+Experiment config - Tue Dec  1 04:39:33 UTC 2026
+Backbone: qwen2.5-3b   victim (A): qwenA   aggressor (B): qwenB
+  Phase 1 (180s): A @ 128.7 rps, B @ 128.7 rps
+Capacity (S-BE probe): 151.46666666666667 rps
+Conditions: fmvisor   weight ratios (A:B): 3:1
+Output: 32 tokens (ignore_eos)   max_model_len 512   gpu_mem 0.85   max_lora_rank 8
+vLLM v1 (mp=1) prefix_caching=off max_num_seqs=256 queue_k=1
+FMVisor: slots/task 256  backlog 102400  max prompt 256
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)
+Warmup burst: 15s   TPC mode: libsmctrl
+Results base: experiments/fair_share/llm_policies/results_l40s_cap
