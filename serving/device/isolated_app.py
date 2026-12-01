@@ -28,6 +28,7 @@ backbone process and lent to that lane's task process only (backbone_proc.py).
 
 import asyncio
 import json
+import os
 import threading
 import time
 
@@ -361,12 +362,33 @@ class IsolatedRuntimeApplication:
                           if "tokenizer" in resp else {})
         print(f"[IsolatedApp] Backbone load: {resp['status']}  model_category={self._model_category}")
 
-        # Spawn one task process per decoder, accumulate decoder memory
-        total_decoder_mem_mb = 0.0
-        for dec in decoder_specs:
-            task = dec["task"]
-            if not self._task_alive(task):
-                total_decoder_mem_mb += await self._spawn_task_proc(task, dec, backbone)
+        # Spawn one task process per decoder, accumulate decoder memory.
+        #
+        # A task process spends ~10-15 s starting (imports, CUDA context,
+        # decoder load), so one after another a deploy of N tasks takes N times
+        # that: ~68 tasks outlast the client's 600 s load deadline. Lanes are
+        # reserved and attached in spec order first (milliseconds, and the
+        # backbone's control replies share one queue), then up to
+        # FMAAS_SPAWN_CONCURRENCY (default 8; 1 = one at a time) processes start
+        # at once. Only the deploy is affected: requests are accepted per task
+        # once its decoder is loaded, as before, and the client starts sending
+        # only after the whole load returns.
+        todo = [dec for dec in decoder_specs if not self._task_alive(dec["task"])]
+        lanes = [await self._reserve_lane(dec["task"]) for dec in todo]
+        sem = asyncio.Semaphore(_spawn_concurrency())
+
+        async def start(lane: int, dec: dict) -> float:
+            async with sem:
+                return await self._start_task_proc(lane, dec["task"], dec, backbone)
+
+        outcomes = await asyncio.gather(*(start(l, d) for l, d in zip(lanes, todo)),
+                                        return_exceptions=True)
+        errors = [o for o in outcomes if isinstance(o, BaseException)]
+        total_decoder_mem_mb = sum(o for o in outcomes if not isinstance(o, BaseException))
+        if errors:
+            # Every other task has finished starting; report the first failure,
+            # as the one-at-a-time loop did (which then never started the rest).
+            raise errors[0]
 
         # Append decoder memory into logger_summary so run.py can parse it
         try:
@@ -378,12 +400,23 @@ class IsolatedRuntimeApplication:
         return str(summary_dict)
 
     async def _spawn_task_proc(self, task: str, dec_spec: dict, backbone: str):
+        """One task: reserve its lane, then start its process (add_decoder)."""
+        lane = await self._reserve_lane(task)
+        return await self._start_task_proc(lane, task, dec_spec, backbone)
+
+    async def _reserve_lane(self, task: str) -> int:
+        """Take the next lane and attach it to task in the backbone process."""
         if self._next_lane >= len(self._req_qs):
             raise RuntimeError(f"no_free_lane (max_tasks={len(self._req_qs)})")
         lane = self._next_lane
         self._next_lane += 1
-
         await self._backbone_control("attach", {"lane": lane, "task": task}, 30.0)
+        return lane
+
+    async def _start_task_proc(self, lane: int, task: str, dec_spec: dict, backbone: str):
+        """Start task's process on its reserved lane and wait for its decoder.
+        Returns the decoder's GPU memory (MB). Safe to run for several lanes
+        at once: each lane has its own queues and reply queue."""
         proc = start_task_process(
             self._ctx, task, lane, self._device, self.config.task_backlog_cap,
             self._req_qs[lane], self._task_reply_qs[lane], self._sched_qs[lane],
@@ -517,6 +550,15 @@ def _set_result_if_pending(future: asyncio.Future, payload):
 def _set_exception_if_pending(future: asyncio.Future, exc: Exception):
     if not future.done():
         future.set_exception(exc)
+
+
+def _spawn_concurrency() -> int:
+    """Task processes started at once during a deploy (FMAAS_SPAWN_CONCURRENCY,
+    default 8; 1 = one at a time, the old behaviour)."""
+    try:
+        return max(1, int(os.environ.get("FMAAS_SPAWN_CONCURRENCY", "8")))
+    except ValueError:
+        return 8
 
 
 def _wait_for_seq(reply_q, seq: int, timeout: float) -> dict:
