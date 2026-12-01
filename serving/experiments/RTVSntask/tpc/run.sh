@@ -291,6 +291,10 @@ start_device() {
     local worker_args="--worker-mode $worker_mode"
     local fm_args=""
     if [[ "$isolation_mode" == process ]]; then
+        # Task lanes the server creates at start (server default 16). Set by
+        # the fmvisor case from ntasks; without it every task past the 16th
+        # fails to deploy (no_free_lane) and the run reads as infeasible.
+        [[ -n "${FM_MAX_TASKS:-}" ]] && fm_args+=" --max-tasks $FM_MAX_TASKS"
         [[ -n "$FM_SLOTS" ]] && fm_args+=" --slots-per-task $FM_SLOTS"
         [[ -n "$FM_BACKLOG_CAP" ]] && fm_args+=" --task-backlog-cap $FM_BACKLOG_CAP"
     fi
@@ -522,6 +526,8 @@ print(sm // 2)  # TPCs ~ SMs/2
             done
             local port="$DEVICE_PORT"
             local pid
+            # One lane per task process, with room for restarts (as llm/run.sh).
+            local FM_MAX_TASKS=$((ntasks * 2 + 4))
             pid=$(start_device "$port" "stfq" \
                   "$LOG_DIR/device_fmvisor_rps${rps}_n${ntasks}.log" \
                   "$rps" "$task_rates" "none" "" "" "inline" "process")
@@ -550,6 +556,7 @@ print(sm // 2)  # TPCs ~ SMs/2
   "worker_mode": "$(case "$condition" in sharing) echo threaded;; fmvisor) echo task_processes;; *) echo inline;; esac)",
   "fm_slots": "${FM_SLOTS:-default}",
   "fm_backlog_cap": "${FM_BACKLOG_CAP:-default}",
+  "fm_max_tasks": $([[ "$condition" == fmvisor ]] && echo $((ntasks * 2 + 4)) || echo null),
   "device_port_base": ${DEVICE_PORT},
   "device_startup_wait_s": ${DEVICE_STARTUP_WAIT}
 }
