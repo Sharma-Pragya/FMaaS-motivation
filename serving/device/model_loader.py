@@ -4,22 +4,14 @@ import re
 import torch
 
 from fmtk.pipeline import Pipeline
-from fmtk.components.decoders.regression.mlp import MLPDecoder as RegressionMLP
-from fmtk.components.decoders.classification.mlp import MLPDecoder as ClassificationMLP
-from fmtk.components.decoders.classification.linear import LinearDecoder as ClassificationLinear
-from fmtk.components.decoders.forecasting.mlp import MLPDecoder as ForecastingMLP
-from fmtk.components.decoders.regression.monocular_depth import MonocularDepthDecoder
-from fmtk.components.decoders.segmentation.LinearSemanticSegmenter import LinearSemanticSegmenter
 from fmtk.logger import Logger
 from device.config import DEVICE, DECODERS, ADAPTERS
-from fmtk.components.backbones.moment import MomentModel
-from fmtk.components.backbones.chronos import ChronosModel
-from fmtk.components.backbones.dinov2 import DinoV2Model
-from fmtk.components.backbones.swin import SwinModel
-from fmtk.components.backbones.mae import MAEModel
-from fmtk.components.backbones.resnet import ResNetVisionModel
-from fmtk.components.backbones.papagei import PapageiModel
-from fmtk.components.backbones.phi import PhiModel
+
+# Backbone and decoder classes are imported inside the branch that uses them,
+# not here. Importing every backbone pulls in transformers, torch_ecg, pandas
+# and scipy (~370 MB of host RAM per process). In process-isolation mode each
+# task process imports this module only to build one decoder, and with spawn
+# nothing is shared, so N task processes paid N times for code they never ran.
 
 
 _SYNTHETIC_APP_RE = re.compile(r"^(?P<base>.+)__app\d+$")
@@ -39,37 +31,46 @@ def _build_pipeline(backbone: str, device, logger: Logger | None, model_config: 
     """Instantiate and return a Pipeline. Logger is passed in so Pipeline.add_decoder,
     forward, etc. all record into the same Logger automatically."""
     if backbone in ("momentlarge", "momentbase", "momentsmall"):
+        from fmtk.components.backbones.moment import MomentModel
         return Pipeline(MomentModel(device, backbone.replace("moment", "")), logger=logger)
     elif backbone in ("chronostiny", "chronosmini", "chronossmall", "chronosbase", "chronoslarge"):
+        from fmtk.components.backbones.chronos import ChronosModel
         return Pipeline(ChronosModel(device, backbone.replace("chronos", "")), logger=logger)
     elif backbone == "papageis":
+        from fmtk.components.backbones.papagei import PapageiModel
         cfg = {"in_channels": 1, "base_filters": 32, "kernel_size": 3, "stride": 2,
                "groups": 1, "n_block": 18, "n_classes": 512, "n_experts": 3}
         return Pipeline(PapageiModel(device, "papagei_s", model_config=cfg), logger=logger)
     elif backbone == "papageip":
+        from fmtk.components.backbones.papagei import PapageiModel
         cfg = {"in_channels": 1, "base_filters": 32, "kernel_size": 3, "stride": 2,
                "groups": 1, "n_block": 18, "n_classes": 512}
         return Pipeline(PapageiModel(device, "papagei_p", model_config=cfg), logger=logger)
     elif backbone == "papageissvri":
+        from fmtk.components.backbones.papagei import PapageiModel
         cfg = {"in_channels": 1, "base_filters": 32, "kernel_size": 3, "stride": 2,
                "groups": 1, "n_block": 18, "n_classes": 512}
         return Pipeline(PapageiModel(device, "papagei_s_svri", model_config=cfg), logger=logger)
     elif backbone in ("dinosmall", "dinobase", "dinolarge", "dinogiant",
                        "dinosmall-patch", "dinobase-patch", "dinolarge-patch", "dinogiant-patch"):
+        from fmtk.components.backbones.dinov2 import DinoV2Model
         size = backbone.replace("dino", "").replace("-patch", "")  # small, base, large, giant
         cfg = model_config or {}
         cfg.setdefault("return_all_tokens", True)
         return Pipeline(DinoV2Model(device, size, model_config=cfg), logger=logger)
     elif backbone in ("swintiny", "swinsmall", "swinbase", "swinlarge"):
+        from fmtk.components.backbones.swin import SwinModel
         size = backbone.replace("swin", "")  # tiny, small, base, large
         return Pipeline(SwinModel(device, size, model_config=model_config or {}), logger=logger)
     elif backbone in ("maebase", "maelarge", "maehuge"):
+        from fmtk.components.backbones.mae import MAEModel
         size = backbone.replace("mae", "")  # base, large, huge
         return Pipeline(MAEModel(device, size, model_config=model_config or {}), logger=logger)
     elif backbone in ("vgg11", "vgg13", "vgg16", "vgg19"):
         from fmtk.components.backbones.vgg import VGGModel
         return Pipeline(VGGModel(device, backbone, model_config=model_config or {}), logger=logger)
     elif backbone in ("resnet18", "resnet34", "resnet50", "resnet101"):
+        from fmtk.components.backbones.resnet import ResNetVisionModel
         return Pipeline(ResNetVisionModel(device, backbone, model_config=model_config or {}), logger=logger)
     elif backbone in ("qwen-2B", "qwen-3B", "qwen-7B"):
         from fmtk.components.backbones.qwen import QwenModel
@@ -78,6 +79,7 @@ def _build_pipeline(backbone: str, device, logger: Logger | None, model_config: 
         from fmtk.components.backbones.phi3_vllm import Phi3VLLMModel
         return Pipeline(Phi3VLLMModel(device, backbone, model_config=model_config), logger=logger)
     elif backbone == "phi-3.5-vision-instruct":
+        from fmtk.components.backbones.phi import PhiModel
         return Pipeline(PhiModel(device, backbone, model_config=model_config), logger=logger)
     elif backbone in ("qwen2.5-0.5b", "qwen2.5-1.5b", "qwen2.5-3b", "qwen2.5-7b"):
         from fmtk.components.backbones.qwen_vllm import QwenVLLMModel
@@ -108,22 +110,28 @@ def _build_adapter_cfg(adapter_type: str):
 def _build_decoder(backbone: str, task: str, dtype: str, device, base_task: str | None = None):
     lookup_task = _resolve_decoder_lookup_task(task, base_task=base_task)
     if dtype == "regression":
+        from fmtk.components.decoders.regression.mlp import MLPDecoder as RegressionMLP
         cfg = DECODERS[f"mlp_{backbone}_regression"]["decoder_config"]["cfg"]
         return RegressionMLP(device=device, cfg=cfg)
     elif dtype == "classification":
+        from fmtk.components.decoders.classification.mlp import MLPDecoder as ClassificationMLP
         cfg = DECODERS[f"mlp_{backbone}_{lookup_task}"]["decoder_config"]["cfg"]
         return ClassificationMLP(device=device, cfg=cfg)
     elif dtype == "linear_classification":
+        from fmtk.components.decoders.classification.linear import LinearDecoder as ClassificationLinear
         cfg = DECODERS[f"linear_{backbone}_{lookup_task}"]["decoder_config"]["cfg"]
         return ClassificationLinear(device=device, cfg=cfg)
     elif dtype == "forecasting":
+        from fmtk.components.decoders.forecasting.mlp import MLPDecoder as ForecastingMLP
         cfg = DECODERS[f"mlp_{backbone}_forecasting"]["decoder_config"]["cfg"]
         return ForecastingMLP(device=device, cfg=cfg)
     elif dtype == "monocular":
+        from fmtk.components.decoders.regression.monocular_depth import MonocularDepthDecoder
         bb = backbone.replace("-patch", "")
         cfg = DECODERS[f"monodepth_{bb}"]["decoder_config"]["cfg"]
         return MonocularDepthDecoder(device=device, cfg=cfg)
     elif dtype == "linear_seg":
+        from fmtk.components.decoders.segmentation.LinearSemanticSegmenter import LinearSemanticSegmenter
         bb = backbone.replace("-patch", "")
         cfg = DECODERS[f"linseg_{bb}_{lookup_task}"]["decoder_config"]["cfg"]
         return LinearSemanticSegmenter(device=device, cfg=cfg)

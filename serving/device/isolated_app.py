@@ -354,7 +354,7 @@ class IsolatedRuntimeApplication:
         load_payload = {"backbone": backbone}
         if self.config.runtime_type == "vllm":
             load_payload["decoders"] = decoder_specs
-        timeout = 1800.0 if self.config.runtime_type == "vllm" else 120.0
+        timeout = 1800.0 if self.config.runtime_type == "vllm" else 600
         resp = await self._backbone_control("load", load_payload, timeout)
         logger_summary = resp.get("logger_summary", "")
         self._model_category = resp.get("model_category", "tsfm")
