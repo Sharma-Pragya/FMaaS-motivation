@@ -19,8 +19,8 @@
 #        each tenant alone at ALONE_RPS (saturating): its capacity, the
 #        ground truth of GPU-time fairness (never used by BFQ)
 #   5  bash run.sh                        -> <gpu>/<case>/seed<SEED>/{fmvisor_fcfs,
-#        fmvisor_vtc_1_1, fmvisor_1_1}; rates RATE_FRAC x each tenant's alone
-#        capacity (step 4), unless RPS_A / RPS_B are given
+#        fmvisor_vtc_1_1, fmvisor_1_1}; one rate for both, RATE_FRAC x the mean alone
+#        capacity of the two (step 4), unless RPS_A / RPS_B are given
 #   6  python plot.py --results <gpu>/<case>/seed<SEED>
 #
 # Arms (one server each, process isolation, GPU staging, --vllm-driver step):
@@ -40,7 +40,7 @@
 # Environment (optional):
 #   CASE same|adapter|adapter_r64|shapes      SERVICES, ADAPTERS override the case
 #   CONDITIONS alone,fmvisor_fcfs,fmvisor_vtc,fmvisor   WEIGHT_RATIOS 1:1
-#   RPS_A, RPS_B (unset = RATE_FRAC x alone capacity)  RATE_FRAC 0.7
+#   RPS_A, RPS_B (unset = RATE_FRAC x mean alone capacity, both)  RATE_FRAC 0.7
 #   ALONE_RPS 20   ALONE_SEED 7   DURATION 180   MAX_PROMPT 4096   MAX_OUTPUT 1024   SEED 7
 #   MAX_MODEL_LEN 5200   MAX_NUM_SEQS (vLLM's 256)   GPU_MEM_UTIL 0.85
 #   MAX_LORA_RANK (64 for adapter_r64, else 8)
@@ -50,6 +50,7 @@
 #   BFQ_ADAPTER_MS ("task=ms,..."; default for adapter cases: qwenA's a_i
 #     from <gpu>/profile/costs.json)   BFQ_CKV_MS (unset = fitted from the profile)
 #   VLLM_ENGINE v1   VLLM_V1_MP 1   VLLM_PREFIX_CACHING off   LLM_QUEUE_K 1
+#   STEP_LOG 0 (1: per-step timing log of the server loop; analyze_steps.py reads it)
 #   WARMUP_BURST_SECS 15   DEVICE_STARTUP_WAIT 300   DEPLOY_TIMEOUT 1800
 #   GPU_TAG (default from nvidia-smi, gpu_tag.sh)   CONDA_ENV fmtk-bw
 #   CUDA_DEVICE cuda:0   DEVICE_PORT 8000
@@ -123,6 +124,7 @@ FM_SLOTS="${FM_SLOTS:-$(( 2 * ${MAX_NUM_SEQS:-256} ))}"   # slots never bind (qu
 FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-102400}"
 FM_MAX_PROMPT_LEN="${FM_MAX_PROMPT_LEN:-4200}"            # >= MAX_PROMPT (templated)
 WARMUP_BURST_SECS="${WARMUP_BURST_SECS:-15}"
+STEP_LOG="${STEP_LOG:-0}"     # 1: each server writes logs/device_<arm>.steps.jsonl (llm_loop step log)
 DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-300}"
 DEPLOY_TIMEOUT="${DEPLOY_TIMEOUT:-1800}"
 
@@ -205,8 +207,10 @@ start_device() {
         if [[ -n "$BFQ_CKV_MS" ]]; then extra+=(--bfq-ckv-ms "$BFQ_CKV_MS"); fi
     fi
     if [[ -n "$MAX_NUM_SEQS" ]]; then extra+=(--max-num-seqs "$MAX_NUM_SEQS"); fi
-    echo "[run.sh] Starting server sched=$sched rates=$rates" >&2
-    setsid $PYTHON -u "$SERVING_DIR/device/main.py" \
+    local steplog=""
+    if [[ "$STEP_LOG" == 1 ]]; then steplog="${log%.log}.steps.jsonl"; fi
+    echo "[run.sh] Starting server sched=$sched rates=$rates${steplog:+ (step log $steplog)}" >&2
+    env ${steplog:+"FMVISOR_STEP_LOG=$steplog"} setsid $PYTHON -u "$SERVING_DIR/device/main.py" \
         --port "$DEVICE_PORT" --runtime-type vllm --cuda "$CUDA_DEVICE" \
         --scheduler-policy "$sched" --task-rates "$rates" \
         --gpu-memory-utilization "$GPU_MEM_UTIL" --max-model-len "$MAX_MODEL_LEN" \
@@ -286,7 +290,7 @@ fi
 want_arms || { echo ""; echo "[run.sh] Done. Results in $CASE_DIR"; exit 0; }
 
 # ---------------------------------------------------------------------------
-# Step 4: rates, RATE_FRAC x each tenant's alone capacity (unless given)
+# Step 4: rates, one for both tenants: RATE_FRAC x mean alone capacity (unless given)
 # ---------------------------------------------------------------------------
 if [[ -z "${RPS_A:-}" || -z "${RPS_B:-}" ]]; then
     read -r CAP_A CAP_B < <($PYTHON - "$ALONE_BASE" "$TASK_A" "$TASK_B" "$DURATION" <<'EOF' | tail -1
@@ -309,9 +313,15 @@ print(f"{caps[0]:.3f} {caps[1]:.3f}")
 EOF
     )
     [[ -n "${CAP_B:-}" ]] || exit 1
-    RPS_A="${RPS_A:-$(awk -v c="$CAP_A" -v f="$RATE_FRAC" 'BEGIN{printf "%.2f", c*f}')}"
-    RPS_B="${RPS_B:-$(awk -v c="$CAP_B" -v f="$RATE_FRAC" 'BEGIN{printf "%.2f", c*f}')}"
-    echo "[run.sh] alone capacity A=$CAP_A B=$CAP_B rps -> rates A=$RPS_A B=$RPS_B (x$RATE_FRAC)"
+    # The same rate for both tenants (so FCFS splits requests 1:1, like VTC):
+    # RATE_FRAC x the mean of the two alone capacities. Each must stay above
+    # its fair share (about half its alone capacity) to remain backlogged.
+    _rate=$(awk -v a="$CAP_A" -v b="$CAP_B" -v f="$RATE_FRAC" 'BEGIN{printf "%.2f", f*(a+b)/2}')
+    RPS_A="${RPS_A:-$_rate}"
+    RPS_B="${RPS_B:-$_rate}"
+    echo "[run.sh] alone capacity A=$CAP_A B=$CAP_B rps -> rate $RPS_A each (x$RATE_FRAC of the mean)"
+    awk -v r="$_rate" -v a="$CAP_A" -v b="$CAP_B" 'BEGIN{ if (r < 0.6*a || r < 0.6*b)
+        print "[run.sh] WARNING: rate below 0.6 x a tenant alone capacity: it may not stay backlogged; raise RATE_FRAC" }'
 fi
 RPS="$TASK_A=$RPS_A,$TASK_B=$RPS_B"
 write_config "$RESULTS_BASE" "$RPS (alone capacity A=${CAP_A:-?} B=${CAP_B:-?} rps, x$RATE_FRAC)"

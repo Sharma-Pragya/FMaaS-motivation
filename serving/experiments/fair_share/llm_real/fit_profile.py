@@ -97,14 +97,37 @@ def main() -> int:
               "  ".join(f"{k}={v:.4f} ms" for k, v in out["adapter_ms"].items()))
 
     if all(c in models for c in "BDE"):
-        B, D, E = models["B"].c_d, models["D"].c_d, models["E"].c_d
-        frac = (E - B) / (D - B) if D > B else float("nan")
-        out["mixed_batch_fraction"] = frac
-        verdict = ("each request pays its own adapter" if abs(frac - 0.5) < 0.15 else
-                   "plain requests pay part of the adapter's cost" if frac > 0.5 else
-                   "below the per-request share")
-        print(f"[fit] mixed batch (E): decode overhead {frac:.2f} of all-rank-64 (0.5 = per request, "
-              f"1.0 = everyone pays): {verdict}")
+        # Compare the measured step times point by point (same b, L): the
+        # fitted slopes would miss an adapter cost that is fixed per step.
+        import statistics
+        pts = {}
+        for line in raw.open():
+            if line.strip():
+                r = json.loads(line)
+                if r.get("config") in ("B", "D", "E") and not r.get("k"):
+                    pts[(r["config"], r["batch_size"], r["prompt_len"])] = r
+        dec, pre = [], []
+        for (c, b, L), rd in pts.items():
+            if c != "D" or ("B", b, L) not in pts or ("E", b, L) not in pts:
+                continue
+            rb, re_ = pts[("B", b, L)], pts[("E", b, L)]
+            d = rd["tpot_ms_median"] - rb["tpot_ms_median"]
+            e = re_["tpot_ms_median"] - rb["tpot_ms_median"]
+            if d > 0.3:
+                dec.append(e / d)
+            if b * L >= 8192:
+                pd = rd["ttft_ms_median"] - rb["ttft_ms_median"]
+                pe = re_["ttft_ms_median"] - rb["ttft_ms_median"]
+                if pd > 0:
+                    pre.append(pe / pd)
+        fd = statistics.median(dec) if dec else float("nan")
+        fp = statistics.median(pre) if pre else float("nan")
+        out["mixed_batch_fraction"] = {"decode": fd, "prefill": fp}
+        print(f"[fit] mixed batch (E: half plain, half rank-64) vs all rank-64, extra time over B "
+              f"(0.5 = each request pays its own adapter, 1.0 = the cost is per step, paid in full "
+              f"if any request has the adapter):")
+        print(f"        decode step {fd:.2f} (median of {len(dec)} points)   "
+              f"prefill {fp:.2f} (median of {len(pre)} points)")
 
     path = args.profile / "costs.json"
     path.write_text(json.dumps(out, indent=2))
