@@ -152,6 +152,15 @@ def request_ms(c: dict, L: int, O: int, b: float, a=(0.0, 0.0, 0.0), lora_frac=1
     return prompt + dec + ctx
 
 
+# Configs fitted together (shared c_kv, c_pq): one group per engine rank, so
+# adding a group never changes another group's costs.
+GROUPS = [("B", "C", "D"), ("B256", "D256")]
+# adapter key -> (config with the adapter, plain config on the same kind of engine)
+PAIRS = {"r8": ("C", "B"), "r64": ("D", "B"), "r256": ("D256", "B256")}
+# mixed config -> (plain config, adapter key, its full-adapter config)
+MIXED = {"E": ("B", "r64", "D"), "E256": ("B256", "r256", "D256")}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", type=Path, required=True)
@@ -161,70 +170,74 @@ def main() -> int:
     args = ap.parse_args()
 
     data = {}
-    for cfg in ("B", "C", "D", "E"):
+    for cfg in [c for g in GROUPS for c in g] + list(MIXED):
         d = args.dir / cfg
         if (d / "points.json").exists() and (d / "device.steps.jsonl").exists():
             data[cfg] = windows(d, args.window)
             print(f"[{cfg}] {len(data[cfg])} windows of {args.window} rows")
-    if "B" not in data:
-        raise SystemExit(f"no config B under {args.dir}")
+    if not any(g[0] in data for g in GROUPS):
+        raise SystemExit(f"no plain config (B or B256) under {args.dir}")
 
-    fits = fit_joint({k: v for k, v in data.items() if k in ("B", "C", "D")})
+    fits = {}
+    for g in GROUPS:
+        if g[0] in data:
+            fits.update(fit_joint({k: data[k] for k in g if k in data}))
     print("\n=== Costs (ms): c0 per pass, c_p per prompt token, c_d per decode token, "
           "c_kv per context token, c_pq per prompt token^2")
     for cfg, c in fits.items():
-        print(f"  {cfg}  c0 {c['c0']:.3f}  c_p {c['c_p']:.5f}  c_d {c['c_d']:.5f}  "
+        print(f"  {cfg:5s} c0 {c['c0']:.3f}  c_p {c['c_p']:.5f}  c_d {c['c_d']:.5f}  "
               f"c_kv {c['c_kv']:.2e}  c_pq {c['c_pq']:.2e}")
     for cfg, c in fits.items():
         print(f"\n--- {cfg}: measured vs model per point")
         report(cfg, data[cfg], c)
 
-    B = fits["B"]
     adapter, raw = {}, {}
-    for r, cfg in (("r64", "D"), ("r8", "C")):
-        if cfg in fits:
-            X = fits[cfg]
+    for r, (cfg, base) in PAIRS.items():
+        if cfg in fits and base in fits:
+            X, B = fits[cfg], fits[base]
             raw[r] = (X["c_p"] - B["c_p"], X["c_d"] - B["c_d"], X["c0"] - B["c0"])
             adapter[r] = tuple(max(0.0, v) for v in raw[r])
     print("\n=== Adapter costs (ms): a_p per prompt token, a_d per decode token, a_s per pass")
     for r, (ap_, ad, as_) in adapter.items():
         note = "" if raw[r] == adapter[r] else f"   (raw {raw[r][0]:+.5f} {raw[r][1]:+.5f} {raw[r][2]:+.3f}, negatives -> 0)"
-        print(f"  {r:4s} a_p {ap_:.5f}  a_d {ad:.5f}  a_s {as_:.3f}{note}")
+        print(f"  {r:4s} a_p {ap_:.5f}  a_d {ad:.5f}  a_s {as_:.3f}   ({PAIRS[r][0]} - {PAIRS[r][1]}){note}")
     if "r8" in adapter:
         print("  (r8 is C - B: C ran a rank-8 engine, B a rank-64 one)")
 
-    e_check = None
-    if "E" in data and "r64" in adapter:
-        a = adapter["r64"]
+    e_check = {}
+    for mix, (base, r, full) in MIXED.items():
+        if mix not in data or r not in adapter:
+            continue
+        B, a = fits[base], adapter[r]
 
-        def pred_e(f, per):
+        def pred_e(f, per, B=B, a=a):
             ms = B["c0"] * f["N"] + a[2] * f["NL"] + B["c_kv"] * f["Ctx"] + B["c_pq"] * f["P2"]
             for t, g in per.items():
                 extra = (a[0], a[1]) if t == LORA_TASK else (0.0, 0.0)
                 ms += (B["c_p"] + extra[0]) * g["P"] + (B["c_d"] + extra[1]) * g["D"]
             return ms
 
-        print("\n--- E (mixed: qwenA rank-64 + qwenB plain): predicted from B + adapter costs")
-        errs = report("E", data["E"], B, pred_e)
-        e_check = sum(errs) / len(errs)
-        # Same, but as if every token in E paid the adapter (plain tokens pay too).
-        def pred_all(f, per):
-            return predict(fits["D"], f)
-        print("  if every token paid the rank-64 costs (D):")
-        errs_all = report("E", data["E"], fits["D"], pred_all)
-        print(f"  mean error: per-task adapter {e_check:+.1%}, all tokens as D {sum(errs_all) / len(errs_all):+.1%}"
-              "  (the smaller one says how the mixed batch behaves)")
+        print(f"\n--- {mix} (mixed: qwenA {r} + qwenB plain): predicted from {base} + adapter costs")
+        errs = report(mix, data[mix], B, pred_e)
+        e_check[mix] = sum(errs) / len(errs)
+        print(f"  if every token paid the {r} costs ({full}):")
+        errs_all = report(mix, data[mix], fits[full], lambda f, per, X=fits[full]: predict(X, f))
+        print(f"  mean error: per-task adapter {e_check[mix]:+.1%}, all tokens as {full} "
+              f"{sum(errs_all) / len(errs_all):+.1%}  (the smaller one says how the mixed batch behaves)")
 
     print(f"\n=== Request cost (ms) at the Azure conversation mean ({CONV[0]} / {CONV[1]} tokens), "
           f"{args.decode_batch:.0f} decode tokens per pass")
-    base = request_ms(B, *CONV, args.decode_batch)
-    print(f"  B plain                {base:8.1f}")
-    for r, cfg in (("r64", "D"), ("r8", "C")):
-        if cfg in fits:
-            own = request_ms(fits[cfg], *CONV, args.decode_batch)
-            bfq = request_ms(B, *CONV, args.decode_batch, adapter[r], lora_frac=0.5)
-            print(f"  {cfg} {r:4s} own costs      {own:8.1f}   / B {own / base:.3f}")
-            print(f"  BFQ charge, B + {r} (half the pass LoRA) {bfq:8.1f}   / B {bfq / base:.3f}")
+    for r, (cfg, base) in PAIRS.items():
+        if r not in adapter:
+            continue
+        B = fits[base]
+        b_ms = request_ms(B, *CONV, args.decode_batch)
+        own = request_ms(fits[cfg], *CONV, args.decode_batch)
+        tenant = request_ms(B, *CONV, args.decode_batch, adapter[r], lora_frac=0.5)
+        own_share = request_ms(B, *CONV, args.decode_batch, adapter[r], lora_frac=1.0)
+        print(f"  {r:4s} plain ({base}) {b_ms:6.1f}   with adapter ({cfg}) {own:6.1f}  = {own / b_ms:.3f} x plain")
+        print(f"        BFQ charge in a half-LoRA pass: adapter_pass tenant {tenant / b_ms:.3f} x, "
+              f"own {own_share / b_ms:.3f} x")
 
     out = {
         "source": "server profile (profile_server.sh)",

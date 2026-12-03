@@ -11,6 +11,8 @@
 #   C  rank-8 engine, rank-8 LoRA (qwenA)          the rank-8 tenant
 #   D  rank-64 engine, rank-64 LoRA (qwenA_r64)    the rank-64 tenant
 #   E  rank-64 engine, qwenA_r64 + plain, half each   mixed batch
+#   B256, D256, E256   the same as B, D, E on a rank-256 engine with qwenA_r256
+#                      (make_adapter.py; CASE=adapter_r256)
 #
 # Output: <gpu>/server_profile/<cfg>/{device.log, device.steps.jsonl, points.json,
 #         client.log} and <gpu>/server_profile/costs.json (run.sh reads it).
@@ -21,7 +23,7 @@
 #   bash experiments/fair_share/llm_real/profile_server.sh            # ~6 min per config
 #   QUICK=1 bash experiments/fair_share/llm_real/profile_server.sh    # ~3.5 min per config
 #
-# Environment (optional): CONFIGS "B C D E"   QUICK 0   OUT_DIR (<gpu>/server_profile)
+# Environment (optional): CONFIGS "B C D E" (add B256 D256 E256 for rank 256)   QUICK 0   OUT_DIR (<gpu>/server_profile)
 #   plus server_lib.sh's (CUDA_DEVICE, DEVICE_PORT, GPU_MEM_UTIL, MAX_MODEL_LEN, ...)
 
 set -euo pipefail
@@ -47,7 +49,10 @@ for cfg in $CONFIGS; do
         C) tasks=qwenA;       adapters="qwenA=qwenA";                  MAX_LORA_RANK=8 ;;
         D) tasks=qwenA;       adapters="qwenA=qwenA_r64";              MAX_LORA_RANK=64 ;;
         E) tasks=qwenA,qwenB; adapters="qwenA=qwenA_r64,qwenB=none";   MAX_LORA_RANK=64 ;;
-        *) echo "ERROR: unknown config $cfg (B C D E)" >&2; exit 1 ;;
+        B256) tasks=qwenB;       adapters="qwenB=none";                 MAX_LORA_RANK=256 ;;
+        D256) tasks=qwenA;       adapters="qwenA=qwenA_r256";           MAX_LORA_RANK=256 ;;
+        E256) tasks=qwenA,qwenB; adapters="qwenA=qwenA_r256,qwenB=none"; MAX_LORA_RANK=256 ;;
+        *) echo "ERROR: unknown config $cfg (B C D E B256 D256 E256)" >&2; exit 1 ;;
     esac
     dir="$OUT_DIR/$cfg"
     have=$($PYTHON -c "import json,sys; print(len(json.load(open(sys.argv[1]))))" "$dir/points.json" 2>/dev/null | tail -1 || echo 0)

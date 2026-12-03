@@ -11,6 +11,7 @@
 #   same         conversation, rank-8 LoRA   conversation, rank-8 LoRA   same costs: BFQ ~ VTC
 #   adapter      conversation, rank-8 LoRA   conversation, plain model   adapter cost a_i (rank 8)
 #   adapter_r64  conversation, rank-64 LoRA  conversation, plain model   adapter cost a_i (rank 64)
+#   adapter_r256 conversation, rank-256 LoRA conversation, plain model   adapter cost a_i (rank 256)
 #   shapes       code, rank-8 LoRA           conversation, rank-8 LoRA   request shapes (prompt vs decode)
 #
 # Steps:
@@ -27,6 +28,8 @@
 # Arms (one server each, process isolation, GPU staging, --vllm-driver step):
 #   fmvisor_fcfs           fifo
 #   fmvisor_vtc_<a>_<b>    vtc (prompt 1, output 2 per token)
+#   fmvisor_own_<a>_<b>    bfq, BFQ_ADAPTER_PASS=own: an adapter tenant pays its own tokens'
+#                          share of the adapter's cost per pass (as alone), not all of it
 #   fmvisor_<a>_<b>        bfq: costs of BFQ_LORA_CONFIG from BFQ_PROFILE (c0, c_p,
 #                          c_d, c_kv, c_pq), adapter costs (a_p:a_d:a_s) from costs.json
 #   alone_<task>           fifo, that tenant only
@@ -40,11 +43,11 @@
 #
 # Environment (optional):
 #   CASE same|adapter|adapter_r64|shapes      SERVICES, ADAPTERS override the case
-#   CONDITIONS alone,fmvisor_fcfs,fmvisor_vtc,fmvisor   WEIGHT_RATIOS 1:1
+#   CONDITIONS alone,fmvisor_fcfs,fmvisor_vtc,fmvisor (+ fmvisor_own)   WEIGHT_RATIOS 1:1
 #   RPS_A, RPS_B (unset = RATE_FRAC x mean alone capacity, both)  RATE_FRAC 0.7
 #   ALONE_RPS 20   ALONE_SEED 7   DURATION 180   MAX_PROMPT 4096   MAX_OUTPUT 1024   SEED 7
 #   MAX_MODEL_LEN 5200   MAX_NUM_SEQS (vLLM's 256)   GPU_MEM_UTIL 0.85
-#   MAX_LORA_RANK (64 for adapter_r64, else 8)
+#   MAX_LORA_RANK (64 for adapter_r64, 256 for adapter_r256, else 8)
 #   FM_SLOTS (2 x MAX_NUM_SEQS)   FM_BACKLOG_CAP 102400   FM_MAX_PROMPT_LEN 4200
 #   BFQ_PROFILE <gpu>/server_profile/costs.json if present, else <gpu>/profile/raw.jsonl
 #   BFQ_LORA_CONFIG (B for adapter cases: the plain backbone; else C: rank-8)
@@ -75,8 +78,9 @@ case "$CASE" in
     same)        D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA,$TASK_B=qwenB";   D_RANK=8;  D_CFG=C ;;
     adapter)     D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA,$TASK_B=none";    D_RANK=8;  D_CFG=B ;;
     adapter_r64) D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA_r64,$TASK_B=none"; D_RANK=64; D_CFG=B ;;
+    adapter_r256) D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA_r256,$TASK_B=none"; D_RANK=256; D_CFG=B256 ;;
     shapes)      D_SERVICES="$TASK_A=code,$TASK_B=conversation";         D_ADAPTERS="$TASK_A=qwenA,$TASK_B=qwenB";   D_RANK=8;  D_CFG=C ;;
-    *) echo "ERROR: CASE must be same, adapter, adapter_r64 or shapes" >&2; exit 1 ;;
+    *) echo "ERROR: CASE must be same, adapter, adapter_r64, adapter_r256 or shapes" >&2; exit 1 ;;
 esac
 SERVICES="${SERVICES:-$D_SERVICES}"
 ADAPTERS="${ADAPTERS:-$D_ADAPTERS}"
@@ -102,7 +106,7 @@ RESULTS_BASE="${RESULTS_BASE:-$CASE_DIR/seed$SEED}"
 IFS=',' read -ra COND_LIST <<< "$CONDITIONS"
 IFS=',' read -ra RATIO_LIST <<< "$WEIGHT_RATIOS"
 want() { local c; for c in "${COND_LIST[@]}"; do [[ "$c" == "$1" ]] && return 0; done; return 1; }
-want_arms() { want fmvisor_fcfs || want fmvisor_vtc || want fmvisor; }
+want_arms() { want fmvisor_fcfs || want fmvisor_vtc || want fmvisor || want fmvisor_own; }
 
 # BFQ costs (step 2): this GPU's server profile (profile_server.sh ->
 # server_profile/costs.json) if there is one, else the offline profile
@@ -120,12 +124,12 @@ done
 BFQ_PROFILE="$(IFS=','; echo "${_resolved[*]}")"
 BFQ_LORA_CONFIG="${BFQ_LORA_CONFIG:-$D_CFG}"
 BFQ_CKV_MS="${BFQ_CKV_MS:-}"
-if want fmvisor; then
+if want fmvisor || want fmvisor_own; then
     for _p in "${_resolved[@]}"; do
         [[ -f "$_p" ]] || { echo "ERROR: BFQ_PROFILE not found: $_p (run profile_server.sh first)" >&2; exit 1; }
     done
     if [[ -z "${BFQ_ADAPTER_MS:-}" && "$CASE" == adapter* ]]; then
-        _rank=$([[ "$CASE" == adapter_r64 ]] && echo r64 || echo r8)
+        case "$CASE" in adapter_r64) _rank=r64 ;; adapter_r256) _rank=r256 ;; *) _rank=r8 ;; esac
         _costs="$SERVING_DIR/$PROFILE_DIR/costs.json"
         [[ -f "$_costs" ]] || { echo "ERROR: $_costs not found (run profile_server.sh, or set BFQ_ADAPTER_MS)" >&2; exit 1; }
         # server profile: "a_p:a_d:a_s" (bfq_adapter); offline profile: one a_i (adapter_ms)
@@ -235,6 +239,9 @@ for ratio in "${RATIO_LIST[@]}"; do
     rates="$TASK_A:$WB,$TASK_B:$WA"          # w = 1/rps
     if want fmvisor_vtc; then run_arm "$RESULTS_BASE" "fmvisor_vtc_$tag" FMVisor-VTC vtc "$rates" --rps "$RPS"; fi
     if want fmvisor;     then run_arm "$RESULTS_BASE" "fmvisor_$tag"     FMVisor-BFQ bfq "$rates" --rps "$RPS"; fi
+    if want fmvisor_own; then
+        BFQ_ADAPTER_PASS=own run_arm "$RESULTS_BASE" "fmvisor_own_$tag" FMVisor-BFQ-own bfq "$rates" --rps "$RPS"
+    fi
 done
 
 echo ""

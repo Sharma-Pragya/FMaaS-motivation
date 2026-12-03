@@ -6,7 +6,7 @@
 # and engine settings below, GPU_TAG. Defines stop_devices and start_device
 # (and an EXIT trap that stops the servers). The caller sets MAX_LORA_RANK;
 # for start_device ... bfq also BFQ_PROFILE, BFQ_LORA_CONFIG (and optionally
-# BFQ_ADAPTER_MS, BFQ_CKV_MS).
+# BFQ_ADAPTER_MS, BFQ_CKV_MS, BFQ_ADAPTER_PASS tenant|own).
 #
 # Environment (optional):
 #   DEVICE_PORT 8000   CUDA_DEVICE cuda:0   GPU_TAG (from nvidia-smi)   CONDA_ENV fmtk-bw
@@ -63,6 +63,7 @@ DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-300}"
 DEPLOY_TIMEOUT="${DEPLOY_TIMEOUT:-1800}"
 BFQ_ADAPTER_MS="${BFQ_ADAPTER_MS:-}"
 BFQ_CKV_MS="${BFQ_CKV_MS:-}"
+BFQ_ADAPTER_PASS="${BFQ_ADAPTER_PASS:-tenant}"   # who pays the adapter's cost per pass (TokenBFQPolicy)
 
 DEVICE_PIDS=()
 ACTIVE_PORTS=()
@@ -104,6 +105,7 @@ start_device() {
         extra+=(--bfq-profile "$BFQ_PROFILE" --bfq-lora-config "$BFQ_LORA_CONFIG")
         if [[ -n "$BFQ_ADAPTER_MS" ]]; then extra+=(--bfq-adapter-ms "$BFQ_ADAPTER_MS"); fi
         if [[ -n "$BFQ_CKV_MS" ]]; then extra+=(--bfq-ckv-ms "$BFQ_CKV_MS"); fi
+        extra+=(--bfq-adapter-pass "$BFQ_ADAPTER_PASS")
     fi
     if [[ -n "$MAX_NUM_SEQS" ]]; then extra+=(--max-num-seqs "$MAX_NUM_SEQS"); fi
     local steplog=""

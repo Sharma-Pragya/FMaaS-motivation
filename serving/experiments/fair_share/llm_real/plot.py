@@ -61,6 +61,7 @@ CLIENT_COLORS = {"A": "#34495E", "B": "#A9B8C6"}   # as fair_share/plots_combine
 CASE_LABELS = {   # legend text per case: what distinguishes A from B
     "adapter": ("A: rank-8 LoRA", "B: no adapter"),
     "adapter_r64": ("A: rank-64 LoRA", "B: no adapter"),
+    "adapter_r256": ("A: rank-256 LoRA", "B: no adapter"),
     "shapes":  ("A: code", "B: conversation"),
     "same":    ("A", "B"),
 }
