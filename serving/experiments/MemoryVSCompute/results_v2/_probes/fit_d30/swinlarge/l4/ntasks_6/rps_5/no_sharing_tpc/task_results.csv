@@ -1,0 +1,7 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms,avg_gpu_alloc_peak_mb,max_gpu_alloc_peak_mb
+nyudepth__app1,no_sharing_tpc,96,4.8,9929.764,9677.838,13890.759,14474.44,6424.454,6250.232,0.003,5.698,3473.397,0.0,3505.31,805.36,817.047
+vocseg__app1,no_sharing_tpc,102,5.1,9433.914,9562.663,13418.119,14590.096,6153.86,5883.73,0.005,11.182,3245.035,0.0,3280.053,801.985,814.868
+nyudepth__app2,no_sharing_tpc,102,5.1,8833.372,8891.949,12418.362,12823.138,5851.993,5653.407,0.003,8.245,2948.68,0.0,2981.379,800.28,810.157
+vocseg__app2,no_sharing_tpc,113,5.65,11633.85,11489.811,15273.215,16566.223,6365.908,6201.861,0.003,5.528,5228.211,0.0,5267.942,813.099,825.204
+nyudepth__app3,no_sharing_tpc,113,5.65,11258.251,11259.15,14580.519,15853.403,6440.548,6324.132,0.003,3.951,4776.581,0.0,4817.703,813.127,823.938
+vocseg__app3,no_sharing_tpc,106,5.3,8848.571,9048.439,13490.374,14093.982,5661.626,5398.717,0.003,11.416,3159.025,0.0,3186.944,798.215,812.284

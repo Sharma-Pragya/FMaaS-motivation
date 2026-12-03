@@ -1,0 +1,6 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms,avg_gpu_alloc_peak_mb,max_gpu_alloc_peak_mb
+ecgclass,no_sharing_tpc,2906,4.9254,53.602,46.291,116.795,166.819,44.57,42.466,0.001,1.618,8.582,0.0,9.032,1403.131,1403.635
+gestureclass,no_sharing_tpc,2996,5.078,52.541,45.84,110.756,172.294,43.425,41.375,0.001,1.565,8.708,0.0,9.116,1403.131,1403.635
+heartrate,no_sharing_tpc,2990,5.0678,52.929,44.71,118.158,179.338,44.986,42.934,0.001,1.57,7.561,0.0,7.943,1403.13,1404.125
+diasbp,no_sharing_tpc,2979,5.0492,51.99,44.495,112.258,172.664,44.436,42.416,0.001,1.535,7.199,0.0,7.554,1403.129,1403.872
+sysbp,no_sharing_tpc,2955,5.0085,52.473,45.957,113.001,165.092,44.5,42.447,0.001,1.576,7.588,0.0,7.973,1403.128,1403.872

@@ -22,9 +22,9 @@ BACKBONE="${BACKBONE:-momentlarge}"
 DEVICE=l4
 SEARCH="python3 ${HERE}/search.py --backbone ${BACKBONE} --device ${DEVICE}"
 
-$SEARCH --conditions sharing         --start 24  --max-ntasks 64
-$SEARCH --conditions fmvisor         --start 24  --max-ntasks 64
-$SEARCH --conditions no_sharing      --start 8   --max-ntasks 24
-$SEARCH --conditions no_sharing_tpc  --start 8   --max-ntasks 24
+$SEARCH --conditions fmvisor         --start 24  --max-ntasks 30 --grow 1.25
+$SEARCH --conditions sharing         --start 10  --max-ntasks 15 --grow 1.25
+$SEARCH --conditions no_sharing      --start 8   --max-ntasks 12
+$SEARCH --conditions no_sharing_tpc  --start 3   --max-ntasks 6
 
 python3 "${HERE}/plot.py"

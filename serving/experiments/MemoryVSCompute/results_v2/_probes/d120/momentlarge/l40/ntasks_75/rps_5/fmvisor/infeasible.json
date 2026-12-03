@@ -1,0 +1,316 @@
+{
+  "condition": "fmvisor",
+  "task_set": "tsfm",
+  "tasks": [
+    "ecgclass__app1",
+    "gestureclass__app1",
+    "heartrate__app1",
+    "diasbp__app1",
+    "sysbp__app1",
+    "etth1fore__app1",
+    "weatherfore__app1",
+    "trafficfore__app1",
+    "eclfore__app1",
+    "exchangefore__app1",
+    "ecgclass__app2",
+    "gestureclass__app2",
+    "heartrate__app2",
+    "diasbp__app2",
+    "sysbp__app2",
+    "etth1fore__app2",
+    "weatherfore__app2",
+    "trafficfore__app2",
+    "eclfore__app2",
+    "exchangefore__app2",
+    "ecgclass__app3",
+    "gestureclass__app3",
+    "heartrate__app3",
+    "diasbp__app3",
+    "sysbp__app3",
+    "etth1fore__app3",
+    "weatherfore__app3",
+    "trafficfore__app3",
+    "eclfore__app3",
+    "exchangefore__app3",
+    "ecgclass__app4",
+    "gestureclass__app4",
+    "heartrate__app4",
+    "diasbp__app4",
+    "sysbp__app4",
+    "etth1fore__app4",
+    "weatherfore__app4",
+    "trafficfore__app4",
+    "eclfore__app4",
+    "exchangefore__app4",
+    "ecgclass__app5",
+    "gestureclass__app5",
+    "heartrate__app5",
+    "diasbp__app5",
+    "sysbp__app5",
+    "etth1fore__app5",
+    "weatherfore__app5",
+    "trafficfore__app5",
+    "eclfore__app5",
+    "exchangefore__app5",
+    "ecgclass__app6",
+    "gestureclass__app6",
+    "heartrate__app6",
+    "diasbp__app6",
+    "sysbp__app6",
+    "etth1fore__app6",
+    "weatherfore__app6",
+    "trafficfore__app6",
+    "eclfore__app6",
+    "exchangefore__app6",
+    "ecgclass__app7",
+    "gestureclass__app7",
+    "heartrate__app7",
+    "diasbp__app7",
+    "sysbp__app7",
+    "etth1fore__app7",
+    "weatherfore__app7",
+    "trafficfore__app7",
+    "eclfore__app7",
+    "exchangefore__app7",
+    "ecgclass__app8",
+    "gestureclass__app8",
+    "heartrate__app8",
+    "diasbp__app8",
+    "sysbp__app8"
+  ],
+  "num_tasks": 75,
+  "backbone": "momentlarge",
+  "rps_per_task": 5.0,
+  "phase_duration_s": 120.0,
+  "reason": "warmup_failure",
+  "detail": "37/75 slots failed the 15.0s warmup burst (median healthy slot: 61 requests)",
+  "warmup_burst_secs": 15.0,
+  "slots_total": 75,
+  "slots_dead": 37,
+  "median_slot_requests": 61,
+  "min_required_requests": 3.0500000000000003,
+  "dead_slots": [
+    {
+      "slot": "diasbp__app1",
+      "task": "diasbp__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app1\"}\"\n>"
+    },
+    {
+      "slot": "diasbp__app2",
+      "task": "diasbp__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app3",
+      "task": "diasbp__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app5",
+      "task": "diasbp__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app5\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app6",
+      "task": "diasbp__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app6\"}\"\n>"
+    },
+    {
+      "slot": "diasbp__app7",
+      "task": "diasbp__app7",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app7\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app7\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app8",
+      "task": "diasbp__app8",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:diasbp__app8\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:diasbp__app8\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app7",
+      "task": "ecgclass__app7",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:ecgclass__app7\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:ecgclass__app7\"}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app8",
+      "task": "ecgclass__app8",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:ecgclass__app8\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:ecgclass__app8\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app4",
+      "task": "etth1fore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:etth1fore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:etth1fore__app4\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app5",
+      "task": "etth1fore__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:etth1fore__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:etth1fore__app5\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app1",
+      "task": "exchangefore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:exchangefore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:exchangefore__app1\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app5",
+      "task": "exchangefore__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:exchangefore__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:exchangefore__app5\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app6",
+      "task": "exchangefore__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:exchangefore__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:exchangefore__app6\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app7",
+      "task": "exchangefore__app7",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:exchangefore__app7\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:exchangefore__app7\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app2",
+      "task": "gestureclass__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:gestureclass__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:gestureclass__app2\"}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app5",
+      "task": "gestureclass__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:gestureclass__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:gestureclass__app5\"}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app6",
+      "task": "gestureclass__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:gestureclass__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:gestureclass__app6\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app8",
+      "task": "gestureclass__app8",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:gestureclass__app8\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:gestureclass__app8\"}\"\n>"
+    },
+    {
+      "slot": "heartrate__app3",
+      "task": "heartrate__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:heartrate__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:heartrate__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app4",
+      "task": "heartrate__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:heartrate__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:heartrate__app4\"}\"\n>"
+    },
+    {
+      "slot": "heartrate__app5",
+      "task": "heartrate__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:heartrate__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:heartrate__app5\"}\"\n>"
+    },
+    {
+      "slot": "heartrate__app6",
+      "task": "heartrate__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:heartrate__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:heartrate__app6\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app8",
+      "task": "heartrate__app8",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:heartrate__app8\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:heartrate__app8\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "sysbp__app4",
+      "task": "sysbp__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:sysbp__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:sysbp__app4\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app5",
+      "task": "sysbp__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:sysbp__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:sysbp__app5\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app6",
+      "task": "sysbp__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:sysbp__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:sysbp__app6\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "sysbp__app7",
+      "task": "sysbp__app7",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:sysbp__app7\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:sysbp__app7\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app8",
+      "task": "sysbp__app8",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:sysbp__app8\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:sysbp__app8\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app2",
+      "task": "trafficfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:trafficfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:trafficfore__app2\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app4",
+      "task": "trafficfore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:trafficfore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:trafficfore__app4\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app6",
+      "task": "trafficfore__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:trafficfore__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:trafficfore__app6\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app7",
+      "task": "trafficfore__app7",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:trafficfore__app7\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:trafficfore__app7\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app2",
+      "task": "weatherfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:weatherfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:weatherfore__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app4",
+      "task": "weatherfore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:weatherfore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:weatherfore__app4\"}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app5",
+      "task": "weatherfore__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:weatherfore__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:weatherfore__app5\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app6",
+      "task": "weatherfore__app6",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_down:weatherfore__app6\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_down:weatherfore__app6\", grpc_status:2}\"\n>"
+    }
+  ]
+}

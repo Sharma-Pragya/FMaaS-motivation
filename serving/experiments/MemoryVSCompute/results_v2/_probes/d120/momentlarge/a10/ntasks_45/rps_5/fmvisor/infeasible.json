@@ -1,0 +1,334 @@
+{
+  "condition": "fmvisor",
+  "task_set": "tsfm",
+  "tasks": [
+    "ecgclass__app1",
+    "gestureclass__app1",
+    "heartrate__app1",
+    "diasbp__app1",
+    "sysbp__app1",
+    "etth1fore__app1",
+    "weatherfore__app1",
+    "trafficfore__app1",
+    "eclfore__app1",
+    "exchangefore__app1",
+    "ecgclass__app2",
+    "gestureclass__app2",
+    "heartrate__app2",
+    "diasbp__app2",
+    "sysbp__app2",
+    "etth1fore__app2",
+    "weatherfore__app2",
+    "trafficfore__app2",
+    "eclfore__app2",
+    "exchangefore__app2",
+    "ecgclass__app3",
+    "gestureclass__app3",
+    "heartrate__app3",
+    "diasbp__app3",
+    "sysbp__app3",
+    "etth1fore__app3",
+    "weatherfore__app3",
+    "trafficfore__app3",
+    "eclfore__app3",
+    "exchangefore__app3",
+    "ecgclass__app4",
+    "gestureclass__app4",
+    "heartrate__app4",
+    "diasbp__app4",
+    "sysbp__app4",
+    "etth1fore__app4",
+    "weatherfore__app4",
+    "trafficfore__app4",
+    "eclfore__app4",
+    "exchangefore__app4",
+    "ecgclass__app5",
+    "gestureclass__app5",
+    "heartrate__app5",
+    "diasbp__app5",
+    "sysbp__app5"
+  ],
+  "num_tasks": 45,
+  "backbone": "momentlarge",
+  "rps_per_task": 5.0,
+  "phase_duration_s": 120.0,
+  "reason": "warmup_failure",
+  "detail": "45/45 slots failed the 15.0s warmup burst (median healthy slot: 0 requests)",
+  "warmup_burst_secs": 15.0,
+  "slots_total": 45,
+  "slots_dead": 45,
+  "median_slot_requests": 0,
+  "min_required_requests": 1.0,
+  "dead_slots": [
+    {
+      "slot": "diasbp__app1",
+      "task": "diasbp__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:diasbp__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:diasbp__app1\"}\"\n>"
+    },
+    {
+      "slot": "diasbp__app2",
+      "task": "diasbp__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:diasbp__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:diasbp__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app3",
+      "task": "diasbp__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:diasbp__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:diasbp__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "diasbp__app4",
+      "task": "diasbp__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:diasbp__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:diasbp__app4\"}\"\n>"
+    },
+    {
+      "slot": "diasbp__app5",
+      "task": "diasbp__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:diasbp__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:diasbp__app5\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app1",
+      "task": "ecgclass__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:ecgclass__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:ecgclass__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app2",
+      "task": "ecgclass__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:ecgclass__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:ecgclass__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app3",
+      "task": "ecgclass__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:ecgclass__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:ecgclass__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app4",
+      "task": "ecgclass__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:ecgclass__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:ecgclass__app4\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "ecgclass__app5",
+      "task": "ecgclass__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:ecgclass__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:ecgclass__app5\"}\"\n>"
+    },
+    {
+      "slot": "eclfore__app1",
+      "task": "eclfore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:eclfore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:eclfore__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "eclfore__app2",
+      "task": "eclfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:eclfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:eclfore__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "eclfore__app3",
+      "task": "eclfore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:eclfore__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:eclfore__app3\"}\"\n>"
+    },
+    {
+      "slot": "eclfore__app4",
+      "task": "eclfore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:eclfore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:eclfore__app4\"}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app1",
+      "task": "etth1fore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:etth1fore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:etth1fore__app1\"}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app2",
+      "task": "etth1fore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:etth1fore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:etth1fore__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app3",
+      "task": "etth1fore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:etth1fore__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:etth1fore__app3\"}\"\n>"
+    },
+    {
+      "slot": "etth1fore__app4",
+      "task": "etth1fore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:etth1fore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:etth1fore__app4\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app1",
+      "task": "exchangefore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:exchangefore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:exchangefore__app1\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app2",
+      "task": "exchangefore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:exchangefore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:exchangefore__app2\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app3",
+      "task": "exchangefore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:exchangefore__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:exchangefore__app3\"}\"\n>"
+    },
+    {
+      "slot": "exchangefore__app4",
+      "task": "exchangefore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:exchangefore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:exchangefore__app4\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app1",
+      "task": "gestureclass__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:gestureclass__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:gestureclass__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app2",
+      "task": "gestureclass__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:gestureclass__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:gestureclass__app2\"}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app3",
+      "task": "gestureclass__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:gestureclass__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:gestureclass__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app4",
+      "task": "gestureclass__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:gestureclass__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:gestureclass__app4\"}\"\n>"
+    },
+    {
+      "slot": "gestureclass__app5",
+      "task": "gestureclass__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:gestureclass__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:gestureclass__app5\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app1",
+      "task": "heartrate__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:heartrate__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:heartrate__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app2",
+      "task": "heartrate__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:heartrate__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:heartrate__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app3",
+      "task": "heartrate__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:heartrate__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:heartrate__app3\"}\"\n>"
+    },
+    {
+      "slot": "heartrate__app4",
+      "task": "heartrate__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:heartrate__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:heartrate__app4\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "heartrate__app5",
+      "task": "heartrate__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:heartrate__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:heartrate__app5\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app1",
+      "task": "sysbp__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:sysbp__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:sysbp__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "sysbp__app2",
+      "task": "sysbp__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:sysbp__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:sysbp__app2\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app3",
+      "task": "sysbp__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:sysbp__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:sysbp__app3\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app4",
+      "task": "sysbp__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:sysbp__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:sysbp__app4\"}\"\n>"
+    },
+    {
+      "slot": "sysbp__app5",
+      "task": "sysbp__app5",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:sysbp__app5\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:sysbp__app5\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app1",
+      "task": "trafficfore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:trafficfore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:trafficfore__app1\"}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app2",
+      "task": "trafficfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:trafficfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:trafficfore__app2\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app3",
+      "task": "trafficfore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:trafficfore__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:trafficfore__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "trafficfore__app4",
+      "task": "trafficfore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:trafficfore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:trafficfore__app4\"}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app1",
+      "task": "weatherfore__app1",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:weatherfore__app1\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:weatherfore__app1\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app2",
+      "task": "weatherfore__app2",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:weatherfore__app2\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_status:2, grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:weatherfore__app2\"}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app3",
+      "task": "weatherfore__app3",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:weatherfore__app3\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:weatherfore__app3\", grpc_status:2}\"\n>"
+    },
+    {
+      "slot": "weatherfore__app4",
+      "task": "weatherfore__app4",
+      "warmup_successes": 0,
+      "last_error": "AioRpcError: <AioRpcError of RPC that terminated with:\n\tstatus = StatusCode.UNKNOWN\n\tdetails = \"Unexpected <class 'RuntimeError'>: task_not_deployed:weatherfore__app4\"\n\tdebug_error_string = \"UNKNOWN:Error received from peer  {grpc_message:\"Unexpected <class \\'RuntimeError\\'>: task_not_deployed:weatherfore__app4\", grpc_status:2}\"\n>"
+    }
+  ]
+}
