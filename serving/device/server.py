@@ -91,6 +91,9 @@ class RuntimeServerConfig:
                                          # token of a task's adapter over the profiled backbone (a_i)
     bfq_lora_config: str = "C"           # scheduler_policy=bfq, vllm: lora_cost_attribution config
                                          # whose step time is base(b) (C = rank-8 adapter on every request)
+    bfq_ckv_ms: float = None             # scheduler_policy=bfq, vllm: c_kv, ms per context token of a
+                                         # decoding sequence per step (None = fitted from the profile,
+                                         # 0 if it has no context sweep)
 
 
 class EdgeRuntimeApplication:
@@ -233,8 +236,12 @@ class EdgeRuntimeApplication:
                 raise ValueError("--scheduler-policy bfq needs --bfq-profile "
                                  "(vllm: a lora_cost_attribution raw.jsonl)")
             cost = LLMTokenCostModel.from_jsonl(config.bfq_profile, config.bfq_lora_config)
+            ckv_src = "profile"
+            if config.bfq_ckv_ms is not None:
+                cost.c_kv, ckv_src = float(config.bfq_ckv_ms), "--bfq-ckv-ms"
             print(f"[BFQ] token cost model {cost.label}: c0={cost.c0:.2f}ms/pass, "
-                  f"c_p={cost.c_p:.4f}ms/prompt token, c_d={cost.c_d:.4f}ms/output token")
+                  f"c_p={cost.c_p:.4f}ms/prompt token, c_d={cost.c_d:.4f}ms/output token, "
+                  f"c_kv={cost.c_kv:.3e}ms/context token ({ckv_src})")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             adapter_ms = {}
             for item in (config.bfq_adapter_ms or "").split(","):

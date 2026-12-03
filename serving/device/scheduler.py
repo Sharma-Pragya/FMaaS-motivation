@@ -723,23 +723,34 @@ class LLMTokenCostModel:
 
     A pass (engine step) costs a fixed part c0, paid once per pass (mainly
     reading the weights), plus c_p per prompt token and c_d per output token
-    in it. Fitted from an experiments/lora_cost_attribution raw.jsonl, in
-    which each run is one batch of b requests with prompt_len L:
-        c0, c_d   intercept and slope of the decode step time (tpot_ms_median)
-                  against b: a decode step at batch b runs b output tokens
+    in it, plus c_kv per token of context each decoding sequence attends over
+    (reading its KV cache): a decode token at context C costs c_d + c_kv*C.
+    Fitted from experiments/lora_cost_attribution raw.jsonl files (several,
+    comma-separated, are merged), in which each run is one batch of b requests
+    with prompt_len L and output_len O:
+        c0, c_d, c_kv  least squares of the decode step time (tpot_ms_median)
+                  against c0 + c_d*b + c_kv*b*C, C = L + O/2 the mean context
+                  of a decode step. c_kv needs runs at >= 2 prompt lengths
+                  (a context sweep); with one prompt length c_kv = 0 and
+                  c0, c_d are the line against b, as before.
         c_p       slope of the prefill step time (TTFT) against its prompt
                   tokens b*L, over steps of >= min_prefill_tokens tokens.
                   Smaller prefills are dominated by the engine's first-token
                   latency, not by GPU work, so they are left out.
+    Only runs timed per engine step (tpot_source "step") fit c_kv: the older
+    "finished_time" timing counts other requests' prefill in a request's
+    decode time, which grows with L and would inflate c_kv.
     The config chosen (default C: rank-8 engine, every request on a rank-8
     adapter) is the backbone the costs describe; a vFM's adapter cost beyond
     that is a_i (TokenBFQPolicy, adapter_ms).
     """
 
-    def __init__(self, c0: float, c_p: float, c_d: float, label: str = ""):
+    def __init__(self, c0: float, c_p: float, c_d: float, label: str = "",
+                 c_kv: float = 0.0):
         self.c0 = float(c0)
         self.c_p = float(c_p)
         self.c_d = float(c_d)
+        self.c_kv = float(c_kv)
         self.label = label
 
     @classmethod
@@ -748,17 +759,19 @@ class LLMTokenCostModel:
         import json
         import statistics
 
+        paths = [p.strip() for p in str(path).split(",") if p.strip()]
         rows = []
-        with open(path) as f:
-            for line in f:
-                if not line.strip():
-                    continue
-                r = json.loads(line)
-                if r.get("config") != config or r.get("k"):
-                    continue
-                if model and r.get("model") != model:
-                    continue
-                rows.append(r)
+        for p in paths:
+            with open(p) as f:
+                for line in f:
+                    if not line.strip():
+                        continue
+                    r = json.loads(line)
+                    if r.get("config") != config or r.get("k"):
+                        continue
+                    if model and r.get("model") != model:
+                        continue
+                    rows.append(r)
         if not rows:
             raise ValueError(f"BFQ profile {path}: no rows for config={config!r}"
                              + (f" model={model!r}" if model else ""))
@@ -768,22 +781,55 @@ class LLMTokenCostModel:
                 return float(r["ttft_ms_median"])
             return statistics.median(x["ttft_ms_median"] for x in r["reps"])
 
-        by_b: Dict[int, list] = {}
+        # One point per (batch size, prompt length, output length).
+        by_pt: Dict[tuple, list] = {}
         for r in rows:
-            by_b.setdefault(int(r["batch_size"]), []).append(r)
-        sizes = sorted(by_b)
+            key = (int(r["batch_size"]), int(r["prompt_len"]), int(r.get("output_len", 0)))
+            by_pt.setdefault(key, []).append(r)
+        sizes = sorted({b for b, _, _ in by_pt})
         if len(sizes) < 2:
             raise ValueError(f"BFQ profile {path}: need >= 2 batch sizes, have {sizes}")
-        dec = [(b, statistics.median(r["tpot_ms_median"] for r in by_b[b])) for b in sizes]
-        c_d, c0 = _fit_line(dec)
-        pre = [(b * int(by_b[b][0]["prompt_len"]), statistics.median(ttft(r) for r in by_b[b]))
-               for b in sizes]
-        big = [p for p in pre if p[0] >= min_prefill_tokens]
-        if len(big) < 2:
-            big = sorted(pre)[-2:]   # too few large prefills: the two largest
-        c_p, _ = _fit_line(big)
+
+        # Decode: c0 + c_d*b + c_kv*b*C, over step-timed points.
+        step_pts = {(b, L, O): rs for (b, L, O), rs in by_pt.items()
+                    if all(r.get("tpot_source") == "step" for r in rs)}
+        ctx_pts = [(b, b * (L + O / 2.0), statistics.median(r["tpot_ms_median"] for r in rs))
+                   for (b, L, O), rs in sorted(step_pts.items())]
+        n_lens = len({L for _, L, _ in step_pts})
+        n_b = len({b for b, _, _ in step_pts})
+        fitted = False
+        if n_lens >= 2 and n_b >= 2:
+            c0, c_d, c_kv = _fit_plane(ctx_pts)
+            fitted = c_kv >= 0 and c_d >= 0
+        if not fitted:
+            # No usable context sweep: the line against b at the shortest prompt.
+            l_min = min(L for _, L, _ in by_pt)
+            line = {}
+            for (b, L, O), rs in by_pt.items():
+                if L == l_min:
+                    line.setdefault(b, []).extend(r["tpot_ms_median"] for r in rs)
+            c_d, c0 = _fit_line([(b, statistics.median(v)) for b, v in sorted(line.items())])
+            c_kv = 0.0
+
+        def prefill_slope(points: Dict[tuple, list]) -> float:
+            pre = [(b * L, statistics.median(ttft(r) for r in rs))
+                   for (b, L, O), rs in points.items()]
+            big = [p for p in pre if p[0] >= min_prefill_tokens]
+            if len(big) < 2:
+                big = sorted(pre)[-2:]   # too few large prefills: the two largest
+            return _fit_line(big)[0] if len(big) >= 2 else 0.0
+
+        # Prefill: step-timed runs if they span >= 2 sizes (timings of
+        # different methods do not mix), else all; a non-positive slope
+        # (mixed or noisy sweeps) falls back to the shortest prompt's runs.
+        c_p = prefill_slope(step_pts) if len({b * L for b, L, _ in step_pts}) >= 2 else 0.0
+        if c_p <= 0:
+            c_p = prefill_slope(by_pt)
+        if c_p <= 0:
+            l_min = min(L for _, L, _ in by_pt)
+            c_p = prefill_slope({k: v for k, v in by_pt.items() if k[1] == l_min})
         label = f"{rows[0].get('model', '?')}/config={config}"
-        return cls(c0, c_p, c_d, label=label)
+        return cls(c0, c_p, c_d, label=label, c_kv=c_kv)
 
 
 def _fit_line(points: list) -> tuple[float, float]:
@@ -794,6 +840,15 @@ def _fit_line(points: list) -> tuple[float, float]:
     sxx = sum((x - mx) ** 2 for x, _ in points)
     slope = sum((x - mx) * (y - my) for x, y in points) / sxx if sxx else 0.0
     return slope, my - slope * mx
+
+
+def _fit_plane(points: list) -> tuple[float, float, float]:
+    """Least-squares (a, b, c) of z = a + b*x + c*y for [(x, y, z), ...]."""
+    import numpy as np
+    A = np.array([[1.0, x, y] for x, y, _ in points])
+    z = np.array([z for _, _, z in points])
+    a, b, c = np.linalg.lstsq(A, z, rcond=None)[0]
+    return float(a), float(b), float(c)
 
 
 class TokenBFQPolicy:
@@ -807,8 +862,9 @@ class TokenBFQPolicy:
         admission  F_t = S + L x (c_p + a_t) / w_t, L = prompt tokens: the
                    prompt's own cost, known now and seen by the next pick
         each pass  (on_step) every token in the pass pays its share c0/n of
-                   the fixed part, n = tokens in the pass, and every output
-                   token also pays c_d + a_t
+                   the fixed part, n = tokens in the pass, every output
+                   token also pays c_d + a_t, and c_kv x its context (the
+                   KV it attends over: prompt + tokens so far)
     So a pass's charges add up to its profiled cost. Weights: w = 1/rps from
     task rates, else 1.
     """
@@ -860,18 +916,23 @@ class TokenBFQPolicy:
             self._charge(t, n_prompt * (self.cost.c_p + self.adapter_ms.get(t, 0.0)))
         return picked
 
-    def on_step(self, output_tokens: Dict[str, int], prompt_tokens: Dict[str, int]) -> None:
-        """Charge one pass: output_tokens / prompt_tokens per task that ran in it."""
+    def on_step(self, output_tokens: Dict[str, int], prompt_tokens: Dict[str, int],
+                context_tokens: Dict[str, int] | None = None) -> None:
+        """Charge one pass: output_tokens / prompt_tokens per task that ran in
+        it; context_tokens per task, the summed context of its output tokens
+        (each decode token's prompt + tokens before it), for c_kv."""
         n = sum(output_tokens.values()) + sum(prompt_tokens.values())
         if n <= 0:
             return
         share = self.cost.c0 / n
+        ctx = context_tokens or {}
         for t in set(output_tokens) | set(prompt_tokens):
             if t not in self._f:
                 continue
             k_out = output_tokens.get(t, 0)
             k_all = k_out + prompt_tokens.get(t, 0)
-            self._charge(t, k_all * share + k_out * (self.cost.c_d + self.adapter_ms.get(t, 0.0)))
+            self._charge(t, k_all * share + k_out * (self.cost.c_d + self.adapter_ms.get(t, 0.0))
+                         + self.cost.c_kv * ctx.get(t, 0))
 
 
 class BatchCostModel:

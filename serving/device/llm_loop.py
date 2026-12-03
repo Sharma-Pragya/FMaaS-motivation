@@ -22,9 +22,26 @@ The loop does not own a thread. Shared mode runs it in a thread of its own
 loop (backbone_proc.py), fed from the lanes' slots. Requests are
 RequestEnvelopes in a TenantQueues; how a request's prompt ids are read
 (prompt_of) and where results go (on_done / on_error) is the caller's.
+
+Step log (diagnostics): with FMVISOR_STEP_LOG=<path> in the environment,
+every step() appends one JSON line to <path>:
+    t        s since the loop started (at the end of llm_step)
+    wait_ms  time blocked in llm_step (waiting for the engine's output)
+    gap_ms   time since the previous llm_step returned (our own work:
+             outputs, on_done, policy, admission)
+    k_max    most tokens one request got in this step: the engine core
+             steps it covers (> 1: the engine ran ahead of the loop)
+    outs     outputs returned   unfinished  requests in the engine
+    running  requests we track  pending     requests in our queues
+    admitted requests added since the previous step
+    dec, pre, ctx, seqs   per task: decode tokens, prompt tokens of prompts
+             finished, summed decode context (as on_step), requests that
+             decoded
 """
 from __future__ import annotations
 
+import json
+import os
 import time
 from collections import defaultdict
 
@@ -62,6 +79,20 @@ class LLMStepLoop:
         self._idle_steps = 0
         print(f"[{name}] policy={type(policy).__name__} max_running={self.max_running} "
               f"queue_k={self.queue_k}")
+        # Step log (see the module docstring); off unless FMVISOR_STEP_LOG is set.
+        self._log = None
+        self._log_t0 = time.perf_counter()
+        self._log_last_end = None
+        self._log_last_flush = self._log_t0
+        self._admitted = 0
+        path = os.environ.get("FMVISOR_STEP_LOG")
+        if path:
+            try:
+                os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+                self._log = open(path, "a", buffering=1 << 16)
+                print(f"[{name}] step log -> {path}")
+            except OSError as exc:
+                print(f"[{name}] step log disabled: {exc}")
 
     # -- state ---------------------------------------------------------------
 
@@ -97,19 +128,33 @@ class LLMStepLoop:
                     self.on_error([env], f"admit_error: {str(exc)[:200]}")
                     continue
                 self._running[rid] = [env, time.time_ns(), 0]
+                self._admitted += 1
             room -= len(picked)
 
     def step(self) -> None:
         """One engine step, if anything is in flight."""
         if not self._running:
             return
+        t_call = time.perf_counter()
         try:
             outs = self.runtime.llm_step()
         except Exception as exc:
             print(f"[{self.name}] Engine step error: {exc}")
             self.fail_all(f"engine_error: {str(exc)[:200]}")
             return
+        t_ret = time.perf_counter()
         end_ns = time.time_ns()
+        if self._log is not None:
+            seqs = defaultdict(int)
+            k_max = 0
+            for o in outs:
+                entry = self._running.get(o.request_id)
+                if entry is None:
+                    continue
+                k = len(o.outputs[0].token_ids) - max(entry[2], 1)
+                if k > 0:
+                    seqs[entry[0].task] += 1
+                    k_max = max(k_max, k)
         # Decode tokens per task in this step, request by request. A request's
         # first token comes out of its prefill, which the policy charged at
         # admission (prompt tokens), so it is not charged again; every later
@@ -119,6 +164,7 @@ class LLMStepLoop:
         # on V0, would leave most decode tokens uncharged).
         decoded = defaultdict(int)     # output tokens per task (first token excluded)
         prompted = defaultdict(int)    # prompt tokens per task of prompts done in this step
+        context = defaultdict(int)     # summed context of the decode tokens per task (c_kv)
         n_decoding = 0
         for o in outs:
             entry = self._running.get(o.request_id)
@@ -135,6 +181,10 @@ class LLMStepLoop:
             if k > 0:
                 decoded[env.task] += k
                 n_decoding += 1
+                # Decode token j (j = max(seen,1) .. n-1) attends over the
+                # prompt and the j tokens before it.
+                j0 = max(seen, 1)
+                context[env.task] += k * (getattr(env, "n_prompt", 0) or 0) + (j0 + n - 1) * k // 2
             entry[2] = n
             if o.finished:
                 del self._running[o.request_id]
@@ -146,10 +196,13 @@ class LLMStepLoop:
         on_decode = getattr(self.policy, "on_decode", None)
         if on_step is not None:
             if decoded or prompted:
-                on_step(dict(decoded), dict(prompted))
+                on_step(dict(decoded), dict(prompted), dict(context))
         elif on_decode is not None and n_decoding:
             for task, k in decoded.items():
                 on_decode(task, k, n_decoding)
+        if self._log is not None:
+            self._write_step_log(t_call, t_ret, len(outs), k_max, decoded, prompted,
+                                 context, seqs)
         # Safety net: requests we track but the engine no longer has.
         if self._running and not outs and self.runtime.llm_num_unfinished() == 0:
             self._idle_steps += 1
@@ -160,6 +213,33 @@ class LLMStepLoop:
                 self.on_error(envs, "lost_in_engine")
         else:
             self._idle_steps = 0
+
+    def _write_step_log(self, t_call, t_ret, n_outs, k_max, decoded, prompted,
+                        context, seqs) -> None:
+        try:
+            unfinished = self.runtime.llm_num_unfinished()
+        except Exception:
+            unfinished = -1
+        row = {
+            "t": round(t_ret - self._log_t0, 4),
+            "wait_ms": round((t_ret - t_call) * 1e3, 3),
+            "gap_ms": (round((t_call - self._log_last_end) * 1e3, 3)
+                       if self._log_last_end is not None else None),
+            "k_max": k_max, "outs": n_outs, "unfinished": unfinished,
+            "running": len(self._running), "pending": self.queues.pending_count(),
+            "admitted": self._admitted,
+            "dec": dict(decoded), "pre": dict(prompted), "ctx": dict(context),
+            "seqs": dict(seqs),
+        }
+        self._admitted = 0
+        self._log_last_end = t_ret
+        try:
+            self._log.write(json.dumps(row, separators=(",", ":")) + "\n")
+            if t_ret - self._log_last_flush > 1.0:    # survive a kill: lose <= 1 s
+                self._log.flush()
+                self._log_last_flush = t_ret
+        except (OSError, ValueError):
+            self._log = None
 
     def run_once(self) -> bool:
         """admit + step. Returns False if there was nothing to do."""
