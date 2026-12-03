@@ -1,0 +1,9 @@
+Experiment config - Thu Dec  3 07:09:43 UTC 2026
+Case: shapes   services: qwenA=code,qwenB=conversation   adapters: qwenA=qwenA,qwenB=qwenB
+Backbone: qwen2.5-3b   rates: qwenA=13.46,qwenB=13.46 (capacity probe: 15.833333333333334 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 8
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config C)  adapter ms: none
+Results base: experiments/fair_share/llm_real/results_l40s_shapes

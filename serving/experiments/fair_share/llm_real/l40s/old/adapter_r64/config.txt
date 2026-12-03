@@ -1,0 +1,64 @@
+Experiment config - Thu Dec  3 08:00:12 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config B)  adapter ms: qwenA=<a_i>
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64
+
+----------------------------------------------------------------
+Experiment config - Thu Dec  3 08:10:34 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config B)  adapter ms: qwenA=<a_i>
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64
+
+----------------------------------------------------------------
+Experiment config - Thu Dec  3 08:11:05 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config B)  adapter ms: qwenA=<a_i>
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64
+
+----------------------------------------------------------------
+Experiment config - Thu Dec  3 08:13:30 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config B)  adapter ms: qwenA=<a_i>
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64
+
+----------------------------------------------------------------
+Experiment config - Thu Dec  3 08:14:38 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_vtc,fmvisor   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8_cb/raw.jsonl (config B)  adapter ms: qwenA=0.0337
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64
+
+----------------------------------------------------------------
+Experiment config - Thu Dec  3 08:30:23 UTC 2026
+Case: adapter   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=11.08,qwenB=11.08 (capacity probe: 13.033333333333333 rps)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_fcfs,alone   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/lora_cost_attribution/results_l40s_r8/raw.jsonl (config C)  adapter ms: none
+Results base: experiments/fair_share/llm_real/results_l40s_adapter_r64

@@ -1,0 +1,23 @@
+{
+  "capacity_rps": 13.2,
+  "completed": {
+    "qwenA": 402,
+    "qwenB": 390
+  },
+  "tokens_in_out": {
+    "qwenA": [
+      455020,
+      88044
+    ],
+    "qwenB": [
+      410441,
+      86095
+    ]
+  },
+  "probe_secs": 60.0,
+  "concurrency": 256,
+  "services": {
+    "qwenA": "conversation",
+    "qwenB": "conversation"
+  }
+}
