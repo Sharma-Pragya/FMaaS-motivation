@@ -14,7 +14,8 @@ it with the profile's cost model (fit_profile.py's LLMTokenCostModel):
             iteration that returned outputs, or k_max if more.
   model     the profile's GPU time for the same work:
                 c0 x engine steps + c_p x prompt tokens + c_d x decode tokens
-                + c_kv x decode context (+ the config's own adapter costs)
+                + c_kv x decode context + c_pq x prompt length^2
+            with the costs of the run's config (its adapter included)
             over wall time: the share of the wall time the profile explains.
             ~1: the profile is right for this server. < 1: the server spends
             time the profile does not see; per engine step that time is
@@ -22,7 +23,7 @@ it with the profile's cost model (fit_profile.py's LLMTokenCostModel):
 
 Usage (from serving/):
     python experiments/fair_share/llm_real/analyze_steps.py \\
-        --profile experiments/fair_share/llm_real/rtxpro4500/profile \\
+        --profile experiments/fair_share/llm_real/rtxpro4500/server_profile \\
         --run A:D=experiments/fair_share/llm_real/rtxpro4500/adapter_r64/alone/logs/device_alone_qwenA.steps.jsonl \\
         --run B:B=experiments/fair_share/llm_real/rtxpro4500/adapter_r64/alone/logs/device_alone_qwenB.steps.jsonl
 (--run NAME:CONFIG=PATH, CONFIG the profile config of that run's requests:
@@ -56,9 +57,11 @@ def load(path: Path) -> list:
 
 
 def steady(rows: list, skip_s: float, tail_s: float) -> list:
-    """Rows while our queues were backlogged (pending > 0), less the first
-    skip_s and the last tail_s seconds of that span."""
-    back = [r for r in rows if r["pending"] > 0]
+    """Rows while the engine was full (requests in it >= 95% of the most it
+    held; in process mode a backlog can wait in the lanes' slots, not in the
+    loop's queues), less the first skip_s and the last tail_s seconds."""
+    full = max(r["unfinished"] for r in rows)
+    back = [r for r in rows if r["unfinished"] >= 0.95 * full]
     if not back:
         return []
     t0, t1 = back[0]["t"] + skip_s, back[-1]["t"] - tail_s
@@ -73,11 +76,13 @@ def analyze(name: str, cfg: str, rows: list, model: LLMTokenCostModel) -> dict:
     ahead = sum(1 for r in rows if r["k_max"] > 1) / len(rows)
     tot = lambda key: sum(sum(r[key].values()) for r in rows)
     pre, dec, ctx = tot("pre"), tot("dec"), tot("ctx")
+    pre2 = sum(sum((r.get("pre2") or {}).values()) for r in rows)   # older logs: none
     occ = statistics.mean(r["unfinished"] for r in rows)
     occ_p10 = sorted(r["unfinished"] for r in rows)[len(rows) // 10]
     seqs = statistics.mean(sum(r["seqs"].values()) for r in rows if r["outs"] > 0)
     parts = {"c0 x steps": model.c0 * steps, "c_p x prompt": model.c_p * pre,
-             "c_d x decode": model.c_d * dec, "c_kv x context": model.c_kv * ctx}
+             "c_d x decode": model.c_d * dec, "c_kv x context": model.c_kv * ctx,
+             "c_pq x prompt^2": model.c_pq * pre2}
     model_ms = sum(parts.values())
     s = span_ms / 1e3
     print(f"\n=== {name} (config {cfg}): {s:.0f} s backlogged, {len(rows)} loop iterations "
@@ -97,9 +102,20 @@ def analyze(name: str, cfg: str, rows: list, model: LLMTokenCostModel) -> dict:
             "ctx": ctx, "wait": wait / span_ms}
 
 
+def profile_path(p: Path) -> Path:
+    if p.is_file():
+        return p
+    for name in ("costs.json", "raw.jsonl"):
+        if (p / name).exists() and (name != "costs.json" or "configs" in json.loads((p / name).read_text())):
+            return p / name
+    raise SystemExit(f"no costs.json (server profile) or raw.jsonl in {p}")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--profile", type=Path, required=True, help="dir with raw.jsonl")
+    ap.add_argument("--profile", type=Path, required=True,
+                    help="costs.json (server profile), raw.jsonl, or a dir with either "
+                         "(server_profile/costs.json preferred)")
     ap.add_argument("--run", action="append", required=True, help="NAME:CONFIG=PATH")
     ap.add_argument("--skip", type=float, default=20.0, help="s dropped at the start of the backlog")
     ap.add_argument("--tail", type=float, default=10.0, help="s dropped at its end")
@@ -113,7 +129,7 @@ def main() -> int:
         if len(rows) < 50:
             print(f"[{name}] too few backlogged rows in {path} ({len(rows)})")
             continue
-        model = LLMTokenCostModel.from_jsonl(str(args.profile / "raw.jsonl"), cfg)
+        model = LLMTokenCostModel.load(str(profile_path(args.profile)), cfg)
         res[name] = analyze(name, cfg, rows, model)
 
     if len(res) == 2:

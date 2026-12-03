@@ -26,6 +26,7 @@ RequestEnvelopes in a TenantQueues; how a request's prompt ids are read
 Step log (diagnostics): with FMVISOR_STEP_LOG=<path> in the environment,
 every step() appends one JSON line to <path>:
     t        s since the loop started (at the end of llm_step)
+    ts       the same moment, wall clock (time.time(), to align with clients)
     wait_ms  time blocked in llm_step (waiting for the engine's output)
     gap_ms   time since the previous llm_step returned (our own work:
              outputs, on_done, policy, admission)
@@ -37,6 +38,7 @@ every step() appends one JSON line to <path>:
     dec, pre, ctx, seqs   per task: decode tokens, prompt tokens of prompts
              finished, summed decode context (as on_step), requests that
              decoded
+    pre2     per task: sum of squared prompt lengths of prompts finished
 """
 from __future__ import annotations
 
@@ -164,6 +166,7 @@ class LLMStepLoop:
         # on V0, would leave most decode tokens uncharged).
         decoded = defaultdict(int)     # output tokens per task (first token excluded)
         prompted = defaultdict(int)    # prompt tokens per task of prompts done in this step
+        prompted2 = defaultdict(int)   # their squared lengths (step log)
         context = defaultdict(int)     # summed context of the decode tokens per task (c_kv)
         n_decoding = 0
         for o in outs:
@@ -177,6 +180,7 @@ class LLMStepLoop:
                 # Its prompt ran (its last chunk did, under chunked prefill:
                 # the whole prompt is counted in this step).
                 prompted[env.task] += getattr(env, "n_prompt", 0) or 0
+                prompted2[env.task] += (getattr(env, "n_prompt", 0) or 0) ** 2
             k = n - max(seen, 1)
             if k > 0:
                 decoded[env.task] += k
@@ -202,7 +206,7 @@ class LLMStepLoop:
                 on_decode(task, k, n_decoding)
         if self._log is not None:
             self._write_step_log(t_call, t_ret, len(outs), k_max, decoded, prompted,
-                                 context, seqs)
+                                 context, seqs, prompted2)
         # Safety net: requests we track but the engine no longer has.
         if self._running and not outs and self.runtime.llm_num_unfinished() == 0:
             self._idle_steps += 1
@@ -215,13 +219,14 @@ class LLMStepLoop:
             self._idle_steps = 0
 
     def _write_step_log(self, t_call, t_ret, n_outs, k_max, decoded, prompted,
-                        context, seqs) -> None:
+                        context, seqs, prompted2) -> None:
         try:
             unfinished = self.runtime.llm_num_unfinished()
         except Exception:
             unfinished = -1
         row = {
             "t": round(t_ret - self._log_t0, 4),
+            "ts": round(time.time(), 4),
             "wait_ms": round((t_ret - t_call) * 1e3, 3),
             "gap_ms": (round((t_call - self._log_last_end) * 1e3, 3)
                        if self._log_last_end is not None else None),
@@ -229,7 +234,7 @@ class LLMStepLoop:
             "running": len(self._running), "pending": self.queues.pending_count(),
             "admitted": self._admitted,
             "dec": dict(decoded), "pre": dict(prompted), "ctx": dict(context),
-            "seqs": dict(seqs),
+            "seqs": dict(seqs), "pre2": dict(prompted2),
         }
         self._admitted = 0
         self._log_last_end = t_ret

@@ -746,12 +746,37 @@ class LLMTokenCostModel:
     """
 
     def __init__(self, c0: float, c_p: float, c_d: float, label: str = "",
-                 c_kv: float = 0.0):
+                 c_kv: float = 0.0, c_pq: float = 0.0):
         self.c0 = float(c0)
         self.c_p = float(c_p)
         self.c_d = float(c_d)
         self.c_kv = float(c_kv)
+        self.c_pq = float(c_pq)     # prompt of L tokens: L x (c_p + c_pq x L) (attention)
         self.label = label
+
+    def prompt_ms(self, n_prompt: int) -> float:
+        return n_prompt * (self.c_p + self.c_pq * n_prompt)
+
+    @classmethod
+    def from_costs_json(cls, path: str, config: str) -> "LLMTokenCostModel":
+        """A costs.json written by experiments/fair_share/llm_real
+        fit_server_profile.py (or fit_profile.py): configs.<config>.{c0, c_p,
+        c_d, c_kv}."""
+        import json
+        with open(path) as f:
+            cfgs = json.load(f)["configs"]
+        if config not in cfgs:
+            raise ValueError(f"BFQ costs {path}: no config {config!r} (has {sorted(cfgs)})")
+        c = cfgs[config]
+        return cls(c["c0"], c["c_p"], c["c_d"], label=f"{path}:{config}", c_kv=c.get("c_kv", 0.0),
+                   c_pq=c.get("c_pq", 0.0))
+
+    @classmethod
+    def load(cls, path: str, config: str) -> "LLMTokenCostModel":
+        """costs.json (fitted) or raw.jsonl profile(s), by extension."""
+        if str(path).endswith(".json"):
+            return cls.from_costs_json(path, config)
+        return cls.from_jsonl(path, config)
 
     @classmethod
     def from_jsonl(cls, path: str, config: str = "C", model: str | None = None,
@@ -856,24 +881,32 @@ class TokenBFQPolicy:
 
     STFQ tags as TokenSTFQPolicy, charged with the profiled cost of a pass
     (LLMTokenCostModel: c0 per pass, c_p per prompt token, c_d per output
-    token) and each vFM's adapter cost a_i per token:
+    token, c_kv per token of context) and each vFM's adapter cost, in three
+    parts (adapter_ms: task -> (a_p, a_d, a_s), or one number a for (a, a, 0)):
+    a_p per prompt token, a_d per output token, a_s per pass it is in:
         pick       the ready task with the smallest start tag S = max(V, F_t)
                    (ties rotate); V <- S
-        admission  F_t = S + L x (c_p + a_t) / w_t, L = prompt tokens: the
+        admission  F_t = S + L x (c_p + a_p) / w_t, L = prompt tokens: the
                    prompt's own cost, known now and seen by the next pick
         each pass  (on_step) every token in the pass pays its share c0/n of
                    the fixed part, n = tokens in the pass, every output
-                   token also pays c_d + a_t, and c_kv x its context (the
-                   KV it attends over: prompt + tokens so far)
+                   token also pays c_d + a_d, and c_kv x its context (the
+                   KV it attends over: prompt + tokens so far); a_s, the
+                   adapter's fixed cost per pass (kernel launches: paid in
+                   full if any of its requests is in the pass), is charged
+                   to the adapter's tasks in the pass, split by their tokens
     So a pass's charges add up to its profiled cost. Weights: w = 1/rps from
     task rates, else 1.
     """
 
     def __init__(self, cost: LLMTokenCostModel, weights: Dict[str, float] | None = None,
-                 adapter_ms: Dict[str, float] | None = None):
+                 adapter_ms: Dict[str, object] | None = None):
         self.cost = cost
         self._weights: Dict[str, float] = dict(weights or {})
-        self.adapter_ms: Dict[str, float] = dict(adapter_ms or {})   # a_i per token, default 0
+        # task -> (a_p per prompt token, a_d per output token, a_s per pass); default 0
+        self.adapter_ms: Dict[str, tuple] = {
+            t: (tuple(float(x) for x in v) if isinstance(v, (tuple, list)) else (float(v), float(v), 0.0))
+            for t, v in (adapter_ms or {}).items()}
         self._f: Dict[str, float] = {}
         self._v: float = 0.0
         self._order: list[str] = []
@@ -913,7 +946,7 @@ class TokenBFQPolicy:
             self._rr = (self._order.index(t) + 1) % n
             self._f[t] = start[t]
             n_prompt = getattr(req, "n_prompt", 0) or 0
-            self._charge(t, n_prompt * (self.cost.c_p + self.adapter_ms.get(t, 0.0)))
+            self._charge(t, self.cost.prompt_ms(n_prompt) + n_prompt * self._a(t)[0])
         return picked
 
     def on_step(self, output_tokens: Dict[str, int], prompt_tokens: Dict[str, int],
@@ -926,13 +959,24 @@ class TokenBFQPolicy:
             return
         share = self.cost.c0 / n
         ctx = context_tokens or {}
-        for t in set(output_tokens) | set(prompt_tokens):
-            if t not in self._f:
-                continue
+        tasks = [t for t in set(output_tokens) | set(prompt_tokens) if t in self._f]
+        # The adapter's fixed cost per pass: paid once if any task using it is
+        # in the pass (the largest a_s among them), split by their tokens.
+        lora = {t: output_tokens.get(t, 0) + prompt_tokens.get(t, 0)
+                for t in tasks if self._a(t)[2] > 0}
+        a_s = max((self._a(t)[2] for t in lora), default=0.0)
+        n_lora = sum(lora.values())
+        for t in tasks:
             k_out = output_tokens.get(t, 0)
             k_all = k_out + prompt_tokens.get(t, 0)
-            self._charge(t, k_all * share + k_out * (self.cost.c_d + self.adapter_ms.get(t, 0.0))
-                         + self.cost.c_kv * ctx.get(t, 0))
+            ms = (k_all * share + k_out * (self.cost.c_d + self._a(t)[1])
+                  + self.cost.c_kv * ctx.get(t, 0))
+            if t in lora and n_lora > 0:
+                ms += a_s * lora[t] / n_lora
+            self._charge(t, ms)
+
+    def _a(self, task: str) -> tuple:
+        return self.adapter_ms.get(task, (0.0, 0.0, 0.0))
 
 
 class BatchCostModel:

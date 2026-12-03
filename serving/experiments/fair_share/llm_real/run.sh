@@ -13,8 +13,9 @@
 #   adapter_r64  conversation, rank-64 LoRA  conversation, plain model   adapter cost a_i (rank 64)
 #   shapes       code, rank-8 LoRA           conversation, rank-8 LoRA   request shapes (prompt vs decode)
 #
-# Steps (see profile.sh for step 2):
-#   2  bash profile.sh                    -> <gpu>/profile/{raw.jsonl,costs.json}
+# Steps:
+#   2  bash profile_server.sh             -> <gpu>/server_profile/costs.json (costs
+#        measured through this same server; the offline profile.sh is the fallback)
 #   3  CONDITIONS=alone bash run.sh       -> <gpu>/<case>/alone/alone_{qwenA,qwenB}
 #        each tenant alone at ALONE_RPS (saturating): its capacity, the
 #        ground truth of GPU-time fairness (never used by BFQ)
@@ -27,7 +28,7 @@
 #   fmvisor_fcfs           fifo
 #   fmvisor_vtc_<a>_<b>    vtc (prompt 1, output 2 per token)
 #   fmvisor_<a>_<b>        bfq: costs of BFQ_LORA_CONFIG from BFQ_PROFILE (c0, c_p,
-#                          c_d, c_kv), adapter cost a_i from costs.json
+#                          c_d, c_kv, c_pq), adapter costs (a_p:a_d:a_s) from costs.json
 #   alone_<task>           fifo, that tenant only
 # <a>_<b> is w_A:w_B, passed as --task-rates (w = 1/rps). Finished arms
 # (latencies.csv present) are skipped.
@@ -45,10 +46,10 @@
 #   MAX_MODEL_LEN 5200   MAX_NUM_SEQS (vLLM's 256)   GPU_MEM_UTIL 0.85
 #   MAX_LORA_RANK (64 for adapter_r64, else 8)
 #   FM_SLOTS (2 x MAX_NUM_SEQS)   FM_BACKLOG_CAP 102400   FM_MAX_PROMPT_LEN 4200
-#   BFQ_PROFILE <gpu>/profile/raw.jsonl (comma-separated: merged)
+#   BFQ_PROFILE <gpu>/server_profile/costs.json if present, else <gpu>/profile/raw.jsonl
 #   BFQ_LORA_CONFIG (B for adapter cases: the plain backbone; else C: rank-8)
-#   BFQ_ADAPTER_MS ("task=ms,..."; default for adapter cases: qwenA's a_i
-#     from <gpu>/profile/costs.json)   BFQ_CKV_MS (unset = fitted from the profile)
+#   BFQ_ADAPTER_MS ("task=a_p:a_d:a_s" or "task=ms"; default for adapter cases:
+#     qwenA's from the profile's costs.json)   BFQ_CKV_MS (unset = fitted from the profile)
 #   VLLM_ENGINE v1   VLLM_V1_MP 1   VLLM_PREFIX_CACHING off   LLM_QUEUE_K 1
 #   STEP_LOG 0 (1: per-step timing log of the server loop; analyze_steps.py reads it)
 #   WARMUP_BURST_SECS 15   DEVICE_STARTUP_WAIT 300   DEPLOY_TIMEOUT 1800
@@ -61,26 +62,9 @@ SERVING_DIR="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$SERVING_DIR"
 EXP="experiments/fair_share/llm_real"
 
-FMTK_DIR="${FMTK_DIR:-../../FMTK}"
-FMAAS_DIR="${FMAAS_DIR:-..}"
-if [[ ! "$FMTK_DIR" = /* ]]; then
-    if [[ -d "$SERVING_DIR/$FMTK_DIR" ]]; then FMTK_DIR="$SERVING_DIR/$FMTK_DIR"
-    elif [[ -d "$(dirname "$SERVING_DIR")/../FMTK" ]]; then FMTK_DIR="$(cd "$(dirname "$SERVING_DIR")/../FMTK" && pwd)"; fi
-fi
-if [[ ! "$FMAAS_DIR" = /* ]]; then
-    if [[ -d "$SERVING_DIR/$FMAAS_DIR" ]]; then FMAAS_DIR="$SERVING_DIR/$FMAAS_DIR"
-    elif [[ -d "$(dirname "$SERVING_DIR")" ]]; then FMAAS_DIR="$(dirname "$SERVING_DIR")"; fi
-fi
-[[ -d "$FMTK_DIR" ]]  || { echo "ERROR: FMTK_DIR not found at: $FMTK_DIR"; exit 1; }
-[[ -d "$FMAAS_DIR" ]] || { echo "ERROR: FMAAS_DIR not found at: $FMAAS_DIR"; exit 1; }
-export PYTHONPATH="${SERVING_DIR}:${FMTK_DIR}/src:${FMAAS_DIR}:${PYTHONPATH:-}"
-
-CONDA_ENV="${CONDA_ENV:-fmtk-bw}"
-if command -v conda &> /dev/null; then
-    PYTHON="${PYTHON:-conda run --no-capture-output -n ${CONDA_ENV} python}"
-else
-    PYTHON="${PYTHON:-python}"
-fi
+# Environment, server/engine settings, start_device / stop_devices: shared
+# with profile_server.sh, so the profile and the arms run the same server.
+source "$SERVING_DIR/$EXP/server_lib.sh"
 
 # ---------------------------------------------------------------------------
 # Configuration
@@ -97,11 +81,6 @@ esac
 SERVICES="${SERVICES:-$D_SERVICES}"
 ADAPTERS="${ADAPTERS:-$D_ADAPTERS}"
 
-DEVICE_PORT="${DEVICE_PORT:-8000}"
-CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
-source "$SERVING_DIR/$EXP/gpu_tag.sh"
-GPU_TAG="${GPU_TAG:-$(gpu_tag "${CUDA_DEVICE##*:}")}"
-BACKBONE="${BACKBONE:-qwen2.5-3b}"
 WEIGHT_RATIOS="${WEIGHT_RATIOS:-1:1}"
 CONDITIONS="${CONDITIONS:-alone,fmvisor_fcfs,fmvisor_vtc,fmvisor}"
 RATE_FRAC="${RATE_FRAC:-0.7}"
@@ -112,21 +91,8 @@ MAX_PROMPT="${MAX_PROMPT:-4096}"
 MAX_OUTPUT="${MAX_OUTPUT:-1024}"
 SEED="${SEED:-7}"
 
-MAX_MODEL_LEN="${MAX_MODEL_LEN:-5200}"        # MAX_PROMPT + MAX_OUTPUT + margin
-GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.85}"
-MAX_NUM_SEQS="${MAX_NUM_SEQS:-}"
 MAX_LORA_RANK="${MAX_LORA_RANK:-$D_RANK}"
-VLLM_ENGINE="${VLLM_ENGINE:-v1}"
-VLLM_V1_MP="${VLLM_V1_MP:-1}"
-VLLM_PREFIX_CACHING="${VLLM_PREFIX_CACHING:-off}"   # filler prompts would share prefixes
-LLM_QUEUE_K="${LLM_QUEUE_K:-1}"
-FM_SLOTS="${FM_SLOTS:-$(( 2 * ${MAX_NUM_SEQS:-256} ))}"   # slots never bind (queued + running)
-FM_BACKLOG_CAP="${FM_BACKLOG_CAP:-102400}"
-FM_MAX_PROMPT_LEN="${FM_MAX_PROMPT_LEN:-4200}"            # >= MAX_PROMPT (templated)
 WARMUP_BURST_SECS="${WARMUP_BURST_SECS:-15}"
-STEP_LOG="${STEP_LOG:-0}"     # 1: each server writes logs/device_<arm>.steps.jsonl (llm_loop step log)
-DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-300}"
-DEPLOY_TIMEOUT="${DEPLOY_TIMEOUT:-1800}"
 
 # Results: <gpu>/<case>/alone (step 3, one seed) and <gpu>/<case>/seed<SEED> (arms).
 CASE_DIR="${CASE_DIR:-$EXP/$GPU_TAG/$CASE}"
@@ -138,9 +104,13 @@ IFS=',' read -ra RATIO_LIST <<< "$WEIGHT_RATIOS"
 want() { local c; for c in "${COND_LIST[@]}"; do [[ "$c" == "$1" ]] && return 0; done; return 1; }
 want_arms() { want fmvisor_fcfs || want fmvisor_vtc || want fmvisor; }
 
-# BFQ costs (step 2): this GPU's profile; a_i from its costs.json.
-PROFILE_DIR="$EXP/$GPU_TAG/profile"
-BFQ_PROFILE="${BFQ_PROFILE:-$PROFILE_DIR/raw.jsonl}"
+# BFQ costs (step 2): this GPU's server profile (profile_server.sh ->
+# server_profile/costs.json) if there is one, else the offline profile
+# (profile.sh -> profile/raw.jsonl, a_i from profile/costs.json).
+SERVER_COSTS="$EXP/$GPU_TAG/server_profile/costs.json"
+if [[ -f "$SERVING_DIR/$SERVER_COSTS" ]]; then PROFILE_DIR="$EXP/$GPU_TAG/server_profile"; D_PROFILE="$SERVER_COSTS"
+else PROFILE_DIR="$EXP/$GPU_TAG/profile"; D_PROFILE="$PROFILE_DIR/raw.jsonl"; fi
+BFQ_PROFILE="${BFQ_PROFILE:-$D_PROFILE}"
 _resolved=()
 IFS=',' read -ra _profiles <<< "$BFQ_PROFILE"
 for _p in "${_profiles[@]}"; do
@@ -152,88 +122,18 @@ BFQ_LORA_CONFIG="${BFQ_LORA_CONFIG:-$D_CFG}"
 BFQ_CKV_MS="${BFQ_CKV_MS:-}"
 if want fmvisor; then
     for _p in "${_resolved[@]}"; do
-        [[ -f "$_p" ]] || { echo "ERROR: BFQ_PROFILE not found: $_p (run profile.sh first)" >&2; exit 1; }
+        [[ -f "$_p" ]] || { echo "ERROR: BFQ_PROFILE not found: $_p (run profile_server.sh first)" >&2; exit 1; }
     done
     if [[ -z "${BFQ_ADAPTER_MS:-}" && "$CASE" == adapter* ]]; then
         _rank=$([[ "$CASE" == adapter_r64 ]] && echo r64 || echo r8)
         _costs="$SERVING_DIR/$PROFILE_DIR/costs.json"
-        [[ -f "$_costs" ]] || { echo "ERROR: $_costs not found (run profile.sh, or set BFQ_ADAPTER_MS)" >&2; exit 1; }
-        _ai=$($PYTHON -c "import json; print(json.load(open('$_costs'))['adapter_ms']['$_rank'])" | tail -1)
+        [[ -f "$_costs" ]] || { echo "ERROR: $_costs not found (run profile_server.sh, or set BFQ_ADAPTER_MS)" >&2; exit 1; }
+        # server profile: "a_p:a_d:a_s" (bfq_adapter); offline profile: one a_i (adapter_ms)
+        _ai=$($PYTHON -c "import json; c=json.load(open('$_costs')); print(c['bfq_adapter']['$_rank'] if 'bfq_adapter' in c else c['adapter_ms']['$_rank'])" | tail -1)
         BFQ_ADAPTER_MS="$TASK_A=$_ai"
     fi
 fi
 BFQ_ADAPTER_MS="${BFQ_ADAPTER_MS:-}"
-# ---------------------------------------------------------------------------
-# Servers
-# ---------------------------------------------------------------------------
-DEVICE_PIDS=()
-ACTIVE_PORTS=()
-stop_devices() {
-    local pids=()
-    for pid in "${DEVICE_PIDS[@]:-}"; do
-        if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then kill "$pid" 2>/dev/null || true; pids+=("$pid"); fi
-    done
-    local deadline=$((SECONDS + 20))
-    for pid in "${pids[@]:-}"; do
-        [[ -n "$pid" ]] || continue
-        while kill -0 "$pid" 2>/dev/null; do
-            if [[ $SECONDS -ge $deadline ]]; then kill -9 "$pid" 2>/dev/null || true; break; fi
-            sleep 0.5
-        done
-        wait "$pid" 2>/dev/null || true
-    done
-    for pid in "${DEVICE_PIDS[@]:-}"; do     # setsid: reap the process group
-        [[ -n "$pid" ]] || continue
-        if pgrep -g "$pid" >/dev/null 2>&1; then
-            kill -TERM -- "-$pid" 2>/dev/null || true; sleep 3; kill -KILL -- "-$pid" 2>/dev/null || true
-        fi
-    done
-    for port in "${ACTIVE_PORTS[@]:-}"; do pkill -f "device/main.py.*--port ${port}" 2>/dev/null || true; done
-    DEVICE_PIDS=(); ACTIVE_PORTS=()
-    sleep 3
-}
-trap 'stop_devices' EXIT
-
-# start_device SCHED RATES LOG
-start_device() {
-    local sched="$1" rates="$2" log="$3"
-    pkill -f "device/main.py.*--port ${DEVICE_PORT}" 2>/dev/null || true
-    sleep 1
-    local extra=(--max-tasks 8 --slots-per-task "$FM_SLOTS" --task-backlog-cap "$FM_BACKLOG_CAP"
-                 --llm-max-prompt-len "$FM_MAX_PROMPT_LEN")
-    if [[ "$sched" == bfq ]]; then
-        extra+=(--bfq-profile "$BFQ_PROFILE" --bfq-lora-config "$BFQ_LORA_CONFIG")
-        if [[ -n "$BFQ_ADAPTER_MS" ]]; then extra+=(--bfq-adapter-ms "$BFQ_ADAPTER_MS"); fi
-        if [[ -n "$BFQ_CKV_MS" ]]; then extra+=(--bfq-ckv-ms "$BFQ_CKV_MS"); fi
-    fi
-    if [[ -n "$MAX_NUM_SEQS" ]]; then extra+=(--max-num-seqs "$MAX_NUM_SEQS"); fi
-    local steplog=""
-    if [[ "$STEP_LOG" == 1 ]]; then steplog="${log%.log}.steps.jsonl"; fi
-    echo "[run.sh] Starting server sched=$sched rates=$rates${steplog:+ (step log $steplog)}" >&2
-    env ${steplog:+"FMVISOR_STEP_LOG=$steplog"} setsid $PYTHON -u "$SERVING_DIR/device/main.py" \
-        --port "$DEVICE_PORT" --runtime-type vllm --cuda "$CUDA_DEVICE" \
-        --scheduler-policy "$sched" --task-rates "$rates" \
-        --gpu-memory-utilization "$GPU_MEM_UTIL" --max-model-len "$MAX_MODEL_LEN" \
-        --max-new-tokens "$MAX_OUTPUT" --ignore-eos --max-lora-rank "$MAX_LORA_RANK" \
-        --vllm-driver step --vllm-engine "$VLLM_ENGINE" --vllm-v1-mp "$VLLM_V1_MP" \
-        --vllm-prefix-caching "$VLLM_PREFIX_CACHING" --llm-queue-k "$LLM_QUEUE_K" \
-        --staging gpu --worker-mode inline --isolation-mode process \
-        "${extra[@]}" > "$log" 2>&1 &
-    local pid=$!
-    DEVICE_PIDS+=("$pid"); ACTIVE_PORTS+=("$DEVICE_PORT")
-    local waited=0
-    while (( waited < DEVICE_STARTUP_WAIT )); do
-        if grep -q -E "Runtime application started|application started|IsolatedApp\] Started|gRPC server.*listen" "$log" 2>/dev/null; then
-            echo "[run.sh] Server ready after ${waited}s (PID=$pid, log=$log)" >&2; sleep 2; return 0
-        fi
-        if ! kill -0 "$pid" 2>/dev/null; then
-            echo "[run.sh] ERROR: server exited early — see $log" >&2; tail -n 30 "$log" >&2 || true; return 1
-        fi
-        sleep 2; waited=$(( waited + 2 ))
-    done
-    echo "[run.sh] WARNING: no ready line in ${DEVICE_STARTUP_WAIT}s, proceeding" >&2
-}
-
 client() {   # client EXP_DIR LABEL [extra args]
     local dir="$1" label="$2"; shift 2
     $PYTHON -u "$EXP/run.py" --device-url "localhost:${DEVICE_PORT}" --backbone "$BACKBONE" \

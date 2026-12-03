@@ -235,19 +235,22 @@ class EdgeRuntimeApplication:
             if not config.bfq_profile:
                 raise ValueError("--scheduler-policy bfq needs --bfq-profile "
                                  "(vllm: a lora_cost_attribution raw.jsonl)")
-            cost = LLMTokenCostModel.from_jsonl(config.bfq_profile, config.bfq_lora_config)
+            cost = LLMTokenCostModel.load(config.bfq_profile, config.bfq_lora_config)
             ckv_src = "profile"
             if config.bfq_ckv_ms is not None:
                 cost.c_kv, ckv_src = float(config.bfq_ckv_ms), "--bfq-ckv-ms"
             print(f"[BFQ] token cost model {cost.label}: c0={cost.c0:.2f}ms/pass, "
                   f"c_p={cost.c_p:.4f}ms/prompt token, c_d={cost.c_d:.4f}ms/output token, "
-                  f"c_kv={cost.c_kv:.3e}ms/context token ({ckv_src})")
+                  f"c_kv={cost.c_kv:.3e}ms/context token ({ckv_src}), c_pq={cost.c_pq:.2e}ms/prompt token^2")
             inv_weights = {t: 1.0/r for t, r in task_rates.items()} if task_rates else None
             adapter_ms = {}
             for item in (config.bfq_adapter_ms or "").split(","):
                 if item.strip():
+                    # task=a (per token) or task=a_p:a_d:a_s (prompt token,
+                    # output token, per pass)
                     t, ms = item.split("=", 1)
-                    adapter_ms[t.strip()] = float(ms)
+                    parts = [float(x) for x in ms.split(":")]
+                    adapter_ms[t.strip()] = parts[0] if len(parts) == 1 else tuple(parts)
             if adapter_ms:
                 print(f"[BFQ] adapter cost per token (ms): {adapter_ms}")
             return TokenBFQPolicy(cost, weights=inv_weights, adapter_ms=adapter_ms)

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # fair_share/llm_real — Step 2: profile the token costs BFQ charges, on this GPU.
+# (Superseded by profile_server.sh, which measures through the FMVisor server
+# itself; run.sh uses its costs when present. Kept for the offline comparison.)
 #
 # One offline vLLM engine per point (experiments/lora_cost_attribution/run.py,
 # step timing): b requests of prompt_len L, output_len O, all at once, every
