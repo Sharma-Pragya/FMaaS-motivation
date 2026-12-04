@@ -894,13 +894,20 @@ class TokenBFQPolicy:
                    KV it attends over: prompt + tokens so far); a_s, the
                    adapter's fixed cost per pass (kernel launches: paid in
                    full if any of its requests is in the pass), is charged
-                   to the adapter's tasks in the pass, split by their tokens
-    So a pass's charges add up to its profiled cost. Weights: w = 1/rps from
-    task rates, else 1.
+                   to the adapter's tasks in the pass by adapter_pass:
+                     "tenant"  all of it, split among them by their tokens
+                               (the pass's charges add up to its profiled cost)
+                     "own"     each pays a_s x its tokens / n: its own tokens'
+                               share, what it pays per token alone (a full
+                               pass of its own); the rest of a_s is not charged
+    Weights: w = 1/rps from task rates, else 1.
     """
 
     def __init__(self, cost: LLMTokenCostModel, weights: Dict[str, float] | None = None,
-                 adapter_ms: Dict[str, object] | None = None):
+                 adapter_ms: Dict[str, object] | None = None, adapter_pass: str = "tenant"):
+        if adapter_pass not in ("tenant", "own"):
+            raise ValueError(f"adapter_pass must be 'tenant' or 'own', not {adapter_pass!r}")
+        self.adapter_pass = adapter_pass
         self.cost = cost
         self._weights: Dict[str, float] = dict(weights or {})
         # task -> (a_p per prompt token, a_d per output token, a_s per pass); default 0
@@ -972,7 +979,7 @@ class TokenBFQPolicy:
             ms = (k_all * share + k_out * (self.cost.c_d + self._a(t)[1])
                   + self.cost.c_kv * ctx.get(t, 0))
             if t in lora and n_lora > 0:
-                ms += a_s * lora[t] / n_lora
+                ms += a_s * lora[t] / (n_lora if self.adapter_pass == "tenant" else n)
             self._charge(t, ms)
 
     def _a(self, task: str) -> tuple:

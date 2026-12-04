@@ -87,6 +87,7 @@ def main():
     parser.add_argument("--bfq-backbone", type=str, default=None, help="bfq: backbone name as it appears in the profile CSV (e.g. momentlarge).")
     parser.add_argument("--bfq-adapter-ms", type=str, default=None, help="bfq with vllm: per-task adapter cost over the profiled backbone, \"task=ms,...\" (ms per token) or \"task=a_p:a_d:a_s,...\" (ms per prompt token : per output token : per pass); default 0.")
     parser.add_argument("--bfq-lora-config", type=str, default="C", help="bfq with vllm: lora_cost_attribution config whose step time is base(b) (default C: rank-8 adapter on every request).")
+    parser.add_argument("--bfq-adapter-pass", choices=["tenant", "own"], default="tenant", help="bfq with vllm: who pays an adapter's fixed cost per pass (a_s): tenant = the adapter's tasks in the pass, all of it; own = each its own tokens' share of it (what it pays per token alone).")
     parser.add_argument("--bfq-ckv-ms", type=float, default=None, help="bfq with vllm: c_kv, ms per context token of a decoding sequence per step (KV-cache read). Default: fitted from --bfq-profile if it has a context sweep (>= 2 prompt lengths), else 0.")
     parser.add_argument("--bfq-tpc-count", type=int, default=None, help="bfq: profile rows with this tpc_count (default: the most TPCs profiled, i.e. the full GPU).")
     parser.add_argument("--task-rates", type=str, default=None, help="Comma-separated task:rps pairs e.g. ecgclass:10,gestureclass:100 — used by WFQ/TokenBucket policies.")
@@ -162,6 +163,7 @@ def main():
                 bfq_lora_config=args.bfq_lora_config,
                 bfq_adapter_ms=args.bfq_adapter_ms,
                 bfq_ckv_ms=args.bfq_ckv_ms,
+                bfq_adapter_pass=args.bfq_adapter_pass,
             ),
             bootstrap_json=_resolve_bootstrap_json(args),
         )

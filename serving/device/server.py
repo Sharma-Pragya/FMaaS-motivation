@@ -91,6 +91,9 @@ class RuntimeServerConfig:
                                          # token of a task's adapter over the profiled backbone (a_i)
     bfq_lora_config: str = "C"           # scheduler_policy=bfq, vllm: lora_cost_attribution config
                                          # whose step time is base(b) (C = rank-8 adapter on every request)
+    bfq_adapter_pass: str = "tenant"     # scheduler_policy=bfq, vllm: who pays an adapter's fixed cost
+                                         # per pass a_s: "tenant" (its tasks, all of it) or "own" (each
+                                         # its own tokens' share, as alone; TokenBFQPolicy)
     bfq_ckv_ms: float = None             # scheduler_policy=bfq, vllm: c_kv, ms per context token of a
                                          # decoding sequence per step (None = fitted from the profile,
                                          # 0 if it has no context sweep)
@@ -253,7 +256,10 @@ class EdgeRuntimeApplication:
                     adapter_ms[t.strip()] = parts[0] if len(parts) == 1 else tuple(parts)
             if adapter_ms:
                 print(f"[BFQ] adapter cost per token (ms): {adapter_ms}")
-            return TokenBFQPolicy(cost, weights=inv_weights, adapter_ms=adapter_ms)
+            if any(isinstance(v, tuple) and v[2] > 0 for v in adapter_ms.values()):
+                print(f"[BFQ] adapter cost per pass charged: {config.bfq_adapter_pass}")
+            return TokenBFQPolicy(cost, weights=inv_weights, adapter_ms=adapter_ms,
+                                  adapter_pass=config.bfq_adapter_pass)
         if config.scheduler_policy == "bfq":
             # Request-level BFQ: STFQ charged with the profiled amortized
             # backbone cost base(b)/b. Weights as stfq: w = 1/rps.
