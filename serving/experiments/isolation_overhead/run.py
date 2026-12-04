@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
-"""isolation_overhead — Compare none / shared / process isolation modes.
+"""isolation_overhead — single-task overhead of each serving arm
+(ST / Share / FMVisor; see run.sh for the server settings of each arm).
 
 Sends requests directly to a running device gRPC server (no orchestrator).
 Uses a closed-loop sender: the next request is sent only after the previous
 one completes. This isolates pure per-request latency overhead.
 
-Metrics per mode:
-  - avg / p50 / p95 / p99 end-to-end latency (ms)
+Metrics per arm:
+  - avg / p50 / p95 / p99 end-to-end latency and server service time (ms)
   - throughput (req/s)
-  - GPU memory (allocated MB, reserved MB)
+  - GPU memory: gpu_allocated_mb (PyTorch allocations the server reports at
+    load) and gpu_proc_mem_mb (nvidia-smi: every process on the GPU, CUDA
+    contexts included — this is what shows fmvisor's per-process cost)
 
 Usage (from serving/):
     python experiments/isolation_overhead/run.py \\
-        --backbone momentbase --task ecgclass --n-requests 100 \\
-        --isolation-mode shared
+        --backbone momentbase --task ecgclass --duration 60 \\
+        --arm fmvisor --isolation-mode process --cuda-index 0
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ import asyncio
 import csv
 import json
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -172,6 +176,25 @@ def _parse_gpu_mb(logger_summary_str: str) -> Dict:
         return {"gpu_allocated_mb": 0.0}
 
 
+def gpu_proc_mem(cuda_index: str) -> Dict:
+    """Sum nvidia-smi used_memory over every compute process on the GPU.
+    Assumes the GPU runs nothing but this experiment's server."""
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "-i", str(cuda_index),
+             "--query-compute-apps=pid,used_memory",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=15, check=True,
+        ).stdout
+    except Exception as e:
+        print(f"[Memory] nvidia-smi failed: {e!r}")
+        return {"gpu_proc_mem_mb": 0.0, "gpu_n_procs": 0}
+    rows = [line.split(",") for line in out.strip().splitlines() if line.strip()]
+    total = sum(float(r[1]) for r in rows if len(r) >= 2 and r[1].strip().replace(".", "").isdigit())
+    print(f"[Memory] nvidia-smi: {len(rows)} process(es) on GPU {cuda_index}, {total:.0f} MB")
+    return {"gpu_proc_mem_mb": total, "gpu_n_procs": len(rows)}
+
+
 # ---------------------------------------------------------------------------
 # Closed-loop sender
 # ---------------------------------------------------------------------------
@@ -219,22 +242,24 @@ async def run_closed_loop(
 # ---------------------------------------------------------------------------
 
 SUMMARY_FIELDS = [
-    "isolation_mode", "backbone", "task",
+    "arm", "isolation_mode", "backbone", "task",
     "duration_s", "n_completed",
     "avg_lat_ms", "p50_lat_ms", "p95_lat_ms", "p99_lat_ms",
     "avg_svc_ms", "p50_svc_ms", "p95_svc_ms", "p99_svc_ms",
     "throughput_rps",
     "gpu_allocated_mb",
+    "gpu_proc_mem_mb", "gpu_n_procs",
 ]
 
 
-def _compute_row(isolation_mode: str, backbone: str, task: str,
+def _compute_row(arm: str, isolation_mode: str, backbone: str, task: str,
                  duration: float, latencies: List[float],
                  service_times: List[float], gpu_mem: Dict) -> Dict:
     n = len(latencies)
     def _ms(xs, q):
         return round(float(np.percentile(xs, q)) * 1000 if xs else 0.0, 3)
     return {
+        "arm":             arm,
         "isolation_mode":  isolation_mode,
         "backbone":        backbone,
         "task":            task,
@@ -250,11 +275,20 @@ def _compute_row(isolation_mode: str, backbone: str, task: str,
         "p99_svc_ms":      _ms(service_times, 99),
         "throughput_rps":  round(n / duration if duration > 0 else 0.0, 4),
         "gpu_allocated_mb": round(gpu_mem.get("gpu_allocated_mb", 0.0), 2),
+        "gpu_proc_mem_mb":  round(gpu_mem.get("gpu_proc_mem_mb", 0.0), 1),
+        "gpu_n_procs":      gpu_mem.get("gpu_n_procs", 0),
     }
 
 
 def _append_summary(path: Path, row: Dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with path.open() as f:
+            header = f.readline().strip().split(",")
+        if header != SUMMARY_FIELDS:
+            raise RuntimeError(
+                f"{path} has an older column layout ({header}); "
+                f"use a new --exp-dir or move the old summary.csv away.")
     write_header = not path.exists()
     with path.open("a", newline="") as f:
         w = csv.DictWriter(f, fieldnames=SUMMARY_FIELDS, extrasaction="ignore")
@@ -265,17 +299,18 @@ def _append_summary(path: Path, row: Dict) -> None:
 
 def _print_row(row: Dict) -> None:
     print(
-        f"\n  {'mode':<10}  {'task':<14}  {'n':>6}  "
+        f"\n  {'arm':<10}  {'task':<14}  {'n':>6}  "
         f"{'e2e_avg':>8}  {'e2e_p99':>8}  "
         f"{'svc_avg':>8}  {'svc_p99':>8}  "
-        f"{'rps':>6}  {'gpu_alloc_mb':>12}"
+        f"{'rps':>6}  {'gpu_alloc_mb':>12}  {'nvsmi_mb':>9}"
     )
     print(
-        f"  {row['isolation_mode']:<10}  {row['task']:<14}  {row['n_completed']:>6}  "
+        f"  {row['arm']:<10}  {row['task']:<14}  {row['n_completed']:>6}  "
         f"{float(row['avg_lat_ms']):>8.1f}  {float(row['p99_lat_ms']):>8.1f}  "
         f"{float(row['avg_svc_ms']):>8.1f}  {float(row['p99_svc_ms']):>8.1f}  "
         f"{float(row['throughput_rps']):>6.2f}  "
-        f"{float(row['gpu_allocated_mb']):>12.1f}"
+        f"{float(row['gpu_allocated_mb']):>12.1f}  "
+        f"{float(row['gpu_proc_mem_mb']):>9.0f}"
     )
 
 
@@ -291,11 +326,17 @@ def main() -> int:
     parser.add_argument("--duration",       type=float, default=float(os.environ.get("DURATION", "30")))
     parser.add_argument("--isolation-mode", default=os.environ.get("ISOLATION_MODE", "shared"),
                         choices=["shared", "process", "none"])
+    parser.add_argument("--arm", default=None,
+                        help="arm name recorded in summary.csv: st | shared | fmvisor | none "
+                             "(default: the isolation mode)")
+    parser.add_argument("--cuda-index", default=os.environ.get("CUDA_INDEX", "0"),
+                        help="GPU index for the nvidia-smi memory reading")
     parser.add_argument("--exp-dir",        default=os.environ.get("EXP_DIR",
                                             "experiments/isolation_overhead/results"))
     parser.add_argument("--skip-load",      action="store_true",
                         default=os.environ.get("SKIP_LOAD", "").lower() in ("1", "true"))
     args = parser.parse_args()
+    arm = args.arm or args.isolation_mode
 
     summary_path = (SERVING_DIR / args.exp_dir / "summary.csv").resolve()
 
@@ -305,7 +346,7 @@ def main() -> int:
     print(f"  Device URL     : {args.device_url}")
     print(f"  Backbone       : {args.backbone}")
     print(f"  Task           : {args.task}")
-    print(f"  Isolation mode : {args.isolation_mode}")
+    print(f"  Arm            : {arm}  (isolation mode {args.isolation_mode})")
     print(f"  Duration       : {args.duration}s")
     print(f"  Summary        : {summary_path}")
     print("═" * 60)
@@ -325,8 +366,10 @@ def main() -> int:
             sample=sample,
             duration=args.duration,
         )
+        # Server still up and warm: read what every process holds on the GPU.
+        gpu_mem.update(gpu_proc_mem(args.cuda_index))
         return _compute_row(
-            args.isolation_mode, args.backbone, args.task,
+            arm, args.isolation_mode, args.backbone, args.task,
             args.duration, timings["latencies"], timings["service_times"], gpu_mem,
         )
 

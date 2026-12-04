@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """isolation_overhead/plot.py — Service-time bar chart for the paper.
 
-X-axis: backbones. Y-axis: server-side service time (ms). One bar group per
-isolation mode (ST / FMVisor / Process). Bar height = chosen statistic
+X-axis: backbones. Y-axis: server-side service time (ms). One bar per arm
+(ST / Share / FMVisor, as in sharing_benefit). Bar height = chosen statistic
 (mean by default); black error caps mark the p99 tail above the bar height
-(when the bar is not already p99).
+(when the bar is not already p99). When summary.csv has nvidia-smi memory
+(gpu_proc_mem_mb), a GPU-memory bar chart is written too.
 
 Usage:
     python experiments/isolation_overhead/plot.py \
-        [--exp-dir experiments/isolation_overhead/results] \
-        [--out-dir experiments/isolation_overhead/plots]   \
+        [--exp-dir experiments/isolation_overhead/t4/results] \
+        [--out-dir experiments/isolation_overhead/t4/plots]   \
         [--metric avg|p50|p95|p99]
 """
 from __future__ import annotations
@@ -29,22 +30,28 @@ import pandas as pd
 # (fonts, ticks, grid, PDF embedding) for consistency across paper figures.
 # ---------------------------------------------------------------------------
 
-MODE_ORDER  = ["none", "shared", "process"]
+# Series = arms (summary.csv "arm" column). Colors match
+# sharing_benefit/tpc/plot.py: single → ST, sharing → Share, fmvisor → FMVisor.
+# "none" (batcher bypassed) is a reference arm, drawn only if it was run.
+MODE_ORDER  = ["st", "shared", "fmvisor", "none"]
 MODE_LABELS = {
-    "none":    "ST",
-    "shared":  "FMVisor",
-    "process": "Process",
+    "st":      "ST",
+    "shared":  "Share",
+    "fmvisor": "FMVisor",
+    "none":    "No batcher",
 }
 MODE_COLORS = {
-    "none":    "#6B9AC4",  # muted blue
-    "shared":  "#E06C75",  # pink-red
-    "process": "#888888",  # mid gray
+    "st":      "#A9C7B5",  # sage green
+    "shared":  "#F0A500",  # amber
+    "fmvisor": "#E06C75",  # pink-red
+    "none":    "#888888",  # mid gray
 }
 # Diagonal hatching on FMVisor for grayscale / light-color distinction
 MODE_HATCH = {
+    "st":      None,
+    "shared":  None,
+    "fmvisor": "//",
     "none":    None,
-    "shared":  "//",
-    "process": None,
 }
 
 # Figure typography (pt) — large for projection / printed poster-scale PDFs
@@ -62,7 +69,7 @@ BACKBONE_LABELS = {
 
 }
 
-# Fixed y-axis top (ms); ticks end at 40 for this figure scale
+# Y-axis top (ms): 40 unless the data needs more (then the next multiple of 10).
 Y_AXIS_MAX = 40.0
 
 
@@ -141,7 +148,7 @@ def plot_service_time(df: pd.DataFrame, out_path: Path, metric: str = "avg") -> 
 
     # Stable backbone ordering: first appearance in the CSV
     backbones = list(dict.fromkeys(df["backbone"].tolist()))
-    modes     = [m for m in MODE_ORDER if m in df["isolation_mode"].unique()]
+    modes     = [m for m in MODE_ORDER if m in df["arm"].unique()]
 
     x        = np.arange(len(backbones))
     n_modes  = len(modes)
@@ -157,15 +164,15 @@ def plot_service_time(df: pd.DataFrame, out_path: Path, metric: str = "avg") -> 
         heights = []
         errs    = []
         for bb in backbones:
-            row = df[(df["isolation_mode"] == mode) & (df["backbone"] == bb)]
+            row = df[(df["arm"] == mode) & (df["backbone"] == bb)]
             if row.empty:
                 heights.append(0.0)
                 errs.append(0.0)
                 continue
-            h = float(row[metric_col].iloc[0])
+            h = float(row[metric_col].iloc[-1])   # latest run if repeated
             heights.append(h)
             if metric != "p99":
-                p99 = float(row[err_col].iloc[0])
+                p99 = float(row[err_col].iloc[-1])
                 errs.append(max(0.0, p99 - h))
             else:
                 errs.append(0.0)
@@ -224,13 +231,14 @@ def plot_service_time(df: pd.DataFrame, out_path: Path, metric: str = "avg") -> 
                 color="black",
             )
 
-    ylim_hi = Y_AXIS_MAX
+    # Room above the tallest cap + value label (and the legend row).
+    ylim_hi = max(Y_AXIS_MAX, float(np.ceil((ymax * 1.35) / 10.0) * 10.0))
     ax.set_ylim(0, ylim_hi)
-    ax.set_yticks(np.arange(0, int(Y_AXIS_MAX) + 1, 10))
+    ax.set_yticks(np.arange(0, int(ylim_hi) + 1, 10 if ylim_hi <= 60 else 20))
 
     ax.legend(
         loc="upper center",
-        ncol=2,
+        ncol=len(modes),
         frameon=False,
         fontsize=LEGEND_FS,
         handlelength=1.8,
@@ -238,6 +246,46 @@ def plot_service_time(df: pd.DataFrame, out_path: Path, metric: str = "avg") -> 
         borderaxespad=0.4,
     )
 
+    fig.tight_layout()
+    save_figure(fig, out_path)
+    plt.close(fig)
+
+
+def plot_gpu_memory(df: pd.DataFrame, out_path: Path) -> None:
+    """GPU memory per arm and backbone, from nvidia-smi (all processes on the
+    GPU, CUDA contexts included)."""
+    backbones = list(dict.fromkeys(df["backbone"].tolist()))
+    modes     = [m for m in MODE_ORDER if m in df["arm"].unique()]
+    x         = np.arange(len(backbones))
+    width     = 0.8 / max(len(modes), 1)
+    fig_w = max(7.0, 1.2 * len(backbones) * max(len(modes), 1) + 2.2)
+    fig, ax = plt.subplots(figsize=(fig_w, 3.8))
+    top = 0.0
+    for i, mode in enumerate(modes):
+        heights = []
+        for bb in backbones:
+            row = df[(df["arm"] == mode) & (df["backbone"] == bb)]
+            heights.append(float(row["gpu_proc_mem_mb"].iloc[-1]) / 1024.0 if not row.empty else 0.0)
+        top = max(top, max(heights))
+        offset = (i - (len(modes) - 1) / 2) * width
+        bars = ax.bar(x + offset, heights, width, color=MODE_COLORS[mode],
+                      edgecolor="black", linewidth=0.6, hatch=MODE_HATCH.get(mode),
+                      label=MODE_LABELS[mode])
+        for bar, val in zip(bars, heights):
+            if val > 0:
+                ax.text(bar.get_x() + bar.get_width() / 2, val + top * 0.02,
+                        f"{val:.1f}", ha="center", va="bottom",
+                        fontsize=BAR_VALUE_FS, fontweight="semibold")
+    ax.set_xticks(x)
+    ax.set_xticklabels([BACKBONE_LABELS.get(bb.lower(), bb) for bb in backbones])
+    ax.tick_params(axis="both", which="major", labelsize=TICK_FS, width=0.9, length=4.5)
+    ax.set_ylabel("GPU memory (GB)", fontsize=LABEL_FS)
+    ax.yaxis.grid(True)
+    ax.set_axisbelow(True)
+    ax.margins(x=0.02)
+    ax.set_ylim(0, top * 1.45 if top > 0 else 1.0)
+    ax.legend(loc="upper center", ncol=len(modes), frameon=False, fontsize=LEGEND_FS,
+              handlelength=1.8, columnspacing=1.5, borderaxespad=0.4)
     fig.tight_layout()
     save_figure(fig, out_path)
     plt.close(fig)
@@ -263,7 +311,10 @@ def main() -> int:
         return 1
 
     df = pd.read_csv(csv_path)
-    required = {"isolation_mode", "backbone", METRIC_COL[args.metric], "p99_svc_ms"}
+    if "arm" not in df.columns:
+        # Older summary.csv (before arms): the isolation mode was the series.
+        df["arm"] = df["isolation_mode"]
+    required = {"arm", "backbone", METRIC_COL[args.metric], "p99_svc_ms"}
     missing  = required - set(df.columns)
     if missing:
         print(f"[ERR] summary.csv missing columns: {missing}", file=sys.stderr)
@@ -273,6 +324,8 @@ def main() -> int:
     apply_paper_style()
     out_path = args.out_dir / f"service_time_by_backbone_{args.metric}.png"
     plot_service_time(df, out_path, metric=args.metric)
+    if "gpu_proc_mem_mb" in df.columns and (df["gpu_proc_mem_mb"] > 0).any():
+        plot_gpu_memory(df, args.out_dir / "gpu_memory_by_backbone.png")
     return 0
 
 

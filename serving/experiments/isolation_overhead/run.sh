@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# isolation_overhead — Compare none / shared / process isolation modes.
+# isolation_overhead — single-task overhead of each serving arm.
 #
-# Starts a fresh device server per mode, runs closed-loop requests,
-# appends results to a single summary.csv.
+# One task, one server, closed loop (next request only after the previous one
+# completes). Arms and their server settings match sharing_benefit/tpc/run.sh:
+#
+#   arm      paper    --isolation-mode  scheduler  worker    staging
+#   st       ST       shared            fifo       inline    gpu   (= single_{task})
+#   shared   Share    shared            fifo       threaded  gpu   (= sharing)
+#   fmvisor  FMVisor  process           stfq       (task process; always stages)
+#   none     -        none              -          inline    -     reference only:
+#                                                                  batcher bypassed
+#
+# Starts a fresh device server per arm and appends one row per run to
+# $EXP_DIR/summary.csv. GPU memory per run is also read from nvidia-smi (sum
+# over every process on the GPU), so the GPU must not be shared during a run.
 #
 # Run from serving/:
 #   bash experiments/isolation_overhead/run.sh
 #
-# Run a single mode:
-#   ISOLATION_MODES="shared" bash experiments/isolation_overhead/run.sh
+# Run a single arm:
+#   ARMS="fmvisor" bash experiments/isolation_overhead/run.sh
 #
 # Sweep multiple TSFM backbones:
 #   TSFM_BACKBONES="momentbase momentlarge" bash experiments/isolation_overhead/run.sh
@@ -19,7 +30,7 @@
 #
 # Single mode, single (backbone, task):
 #   TSFM_BACKBONES="momentbase" TSFM_TASKS="ecgclass" VISION_BACKBONES="" \
-#     ISOLATION_MODES="none" bash experiments/isolation_overhead/run.sh
+#     ARMS="st" bash experiments/isolation_overhead/run.sh
 
 set -euo pipefail
 
@@ -64,11 +75,7 @@ fi
 export PYTHONPATH="${FMTK_DIR}/src:${FMAAS_DIR}:${PYTHONPATH:-}"
 
 # ── Config ────────────────────────────────────────────────────────────────
-# Mode → (scheduler_policy, worker_mode) wiring:
-#   shared  (fmvisor) → stfq         + threaded
-#   none              → round_robin  + inline   (batcher bypassed; cosmetic)
-#   process           → round_robin  + inline
-ISOLATION_MODES="${ISOLATION_MODES:-none shared}"
+ARMS="${ARMS:-st shared fmvisor}"
 # Sweep groups: each group runs every (backbone × task) combination.
 # Override TSFM_BACKBONES/TSFM_TASKS or VISION_BACKBONES/VISION_TASKS to add/skip.
 # To skip a whole modality, set its BACKBONES to "" (e.g. VISION_BACKBONES="").
@@ -82,7 +89,20 @@ DURATION="${DURATION:-60}"
 MAX_BATCH_SIZE="${MAX_BATCH_SIZE:-32}"
 MAX_BATCH_WAIT_MS="${MAX_BATCH_WAIT_MS:-0}"
 DEVICE_STARTUP_WAIT="${DEVICE_STARTUP_WAIT:-10}"
-EXP_DIR="${EXP_DIR:-experiments/isolation_overhead/results}"
+if [[ -z "${EXP_DIR:-}" ]]; then
+    # GPU tag from the device name, as sharing_benefit/tpc does: "Tesla T4" -> t4
+    _gpu_idx="${CUDA_DEVICE##*:}"
+    _gpu_name=$(nvidia-smi -i "$_gpu_idx" --query-gpu=name --format=csv,noheader 2>/dev/null | head -1)
+    case "$_gpu_name" in
+        *T4*)   GPU_TAG=t4 ;;
+        *A10*)  GPU_TAG=a10 ;;
+        *L40S*) GPU_TAG=l40s ;;
+        *L4*)   GPU_TAG=l4 ;;
+        *A2*)   GPU_TAG=a2 ;;
+        *)      GPU_TAG=$(echo "${_gpu_name:-gpu}" | awk '{print tolower($NF)}') ;;
+    esac
+    EXP_DIR="experiments/isolation_overhead/${GPU_TAG}/results"
+fi
 
 # Python executable: prefer conda run, fall back to plain python
 if command -v conda &> /dev/null; then
@@ -97,7 +117,7 @@ mkdir -p "$LOG_DIR"
 echo "════════════════════════════════════════════════════════════════"
 echo "  isolation_overhead experiment"
 echo "════════════════════════════════════════════════════════════════"
-echo "  Modes      : $ISOLATION_MODES"
+echo "  Arms       : $ARMS"
 echo "  TSFM       : backbones=[$TSFM_BACKBONES]  tasks=[$TSFM_TASKS]"
 echo "  Vision     : backbones=[$VISION_BACKBONES]  tasks=[$VISION_TASKS]"
 echo "  Duration   : ${DURATION}s"
@@ -106,22 +126,27 @@ echo "════════════════════════�
 
 DEVICE_PID=""
 
-mode_settings() {
-    # Echoes "<scheduler_policy> <worker_mode>" for the given isolation mode.
+arm_settings() {
+    # Echoes "<isolation_mode> <scheduler_policy> <worker_mode> <staging>"
+    # for an arm ("-" = flag not passed). Same wiring as sharing_benefit/tpc.
     case "$1" in
-        shared)  echo "stfq        threaded" ;;
-        none)    echo "round_robin inline"   ;;
-        process) echo "round_robin inline"   ;;
-        *) echo "[ERR] unknown isolation mode: $1" >&2; exit 2 ;;
+        st)      echo "shared  fifo        inline   gpu" ;;
+        shared)  echo "shared  fifo        threaded gpu" ;;
+        fmvisor) echo "process stfq        inline   -"   ;;  # process mode always stages; --worker-mode ignored
+        none)    echo "none    round_robin inline   -"   ;;  # batcher bypassed; scheduler cosmetic
+        *) echo "[ERR] unknown arm: $1" >&2; exit 2 ;;
     esac
 }
 
 start_device() {
-    local mode="$1"
-    local sched worker
-    read -r sched worker <<< "$(mode_settings "$mode")"
-    local log="$LOG_DIR/device_${mode}_${BACKBONE}_${TASK}.log"
-    echo "[INFO] Starting device (mode=$mode sched=$sched worker=$worker) on port $DEVICE_PORT ..."
+    local arm="$1"
+    local iso sched worker staging
+    read -r iso sched worker staging <<< "$(arm_settings "$arm")"
+    local staging_args=""
+    [[ "$staging" != "-" ]] && staging_args="--staging $staging"
+    local log="$LOG_DIR/device_${arm}_${BACKBONE}_${TASK}.log"
+    echo "[INFO] Starting device (arm=$arm isolation=$iso sched=$sched worker=$worker staging=$staging) on port $DEVICE_PORT ..."
+    # shellcheck disable=SC2086
     $PYTHON -u "$SERVING_DIR/device/main.py" \
         --port              "$DEVICE_PORT"       \
         --cuda              "$CUDA_DEVICE"       \
@@ -130,7 +155,9 @@ start_device() {
         --max-batch-wait-ms "$MAX_BATCH_WAIT_MS" \
         --scheduler-policy  "$sched"             \
         --worker-mode       "$worker"            \
-        --isolation-mode    "$mode"              \
+        --isolation-mode    "$iso"               \
+        --task-rates        "${TASK}:1"          \
+        $staging_args \
         > "$log" 2>&1 &
     DEVICE_PID=$!
     echo "[INFO] Device PID=$DEVICE_PID  log=$log"
@@ -146,6 +173,19 @@ stop_device() {
     fi
     pkill -f "device/main.py.*--port ${DEVICE_PORT}" 2>/dev/null || true
     sleep 2
+    # fmvisor's backbone / task processes are children of the server and do not
+    # match the pkill pattern above. Wait for the GPU to empty so the next run
+    # (and its nvidia-smi memory reading) starts clean; after 30s, kill what is
+    # left (only our own processes can be killed).
+    local gpu_idx="${CUDA_DEVICE##*:}" left="" i
+    for ((i=0; i<30; i++)); do
+        left=$(nvidia-smi -i "$gpu_idx" --query-compute-apps=pid --format=csv,noheader 2>/dev/null | tr -d ' ')
+        [[ -z "$left" ]] && return 0
+        sleep 1
+    done
+    echo "[WARN] processes still on GPU $gpu_idx after stop: $(echo $left) — killing" >&2
+    for pid in $left; do kill -9 "$pid" 2>/dev/null || true; done
+    sleep 2
 }
 
 trap 'stop_device' EXIT
@@ -157,24 +197,28 @@ run_group() {
 
     for BACKBONE in $backbones; do
         for TASK in $tasks; do
-            for MODE in $ISOLATION_MODES; do
+            for ARM in $ARMS; do
+                local iso
+                read -r iso _ <<< "$(arm_settings "$ARM")"
                 echo ""
                 echo "════════════════════════════════════════════════════════════════"
-                echo "[RUN] group=$label backbone=$BACKBONE task=$TASK isolation_mode=$MODE"
+                echo "[RUN] group=$label backbone=$BACKBONE task=$TASK arm=$ARM (isolation=$iso)"
                 echo "════════════════════════════════════════════════════════════════"
 
-                start_device "$MODE"
+                start_device "$ARM"
 
                 $PYTHON -u experiments/isolation_overhead/run.py \
                     --device-url     "localhost:${DEVICE_PORT}" \
                     --backbone       "$BACKBONE"                \
                     --task           "$TASK"                    \
                     --duration       "$DURATION"                \
-                    --isolation-mode "$MODE"                    \
+                    --arm            "$ARM"                     \
+                    --isolation-mode "$iso"                     \
+                    --cuda-index     "${CUDA_DEVICE##*:}"       \
                     --exp-dir        "$EXP_DIR"
 
                 stop_device
-                echo "[INFO] [$label/$BACKBONE/$TASK/$MODE] done. Pausing 3s ..."
+                echo "[INFO] [$label/$BACKBONE/$TASK/$ARM] done. Pausing 3s ..."
                 sleep 3
             done
         done
@@ -186,6 +230,6 @@ run_group "vision" "$VISION_BACKBONES" "$VISION_TASKS"
 
 echo ""
 echo "════════════════════════════════════════════════════════════════"
-echo "[INFO] All modes complete."
+echo "[INFO] All arms complete."
 echo "[INFO] Results: $EXP_DIR/summary.csv"
 echo "════════════════════════════════════════════════════════════════"
