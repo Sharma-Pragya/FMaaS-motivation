@@ -226,6 +226,12 @@ async def _deploy_one(spec: dict):
     isolation_mode = spec.get("isolation_mode", "shared")
     server_cmd += f"--isolation-mode {isolation_mode} "
 
+    # Optional: where queued inputs wait (device --staging host|gpu). Only
+    # passed when the plan sets it, so existing plans keep the server default.
+    staging = spec.get("staging", None)
+    if staging:
+        server_cmd += f"--staging {staging} "
+
     gpu_memory_utilization = spec.get("gpu_memory_utilization", None)
     if gpu_memory_utilization is not None:
         server_cmd += f"--gpu-memory-utilization {gpu_memory_utilization} "

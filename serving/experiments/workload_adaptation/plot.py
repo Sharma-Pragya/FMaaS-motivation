@@ -120,7 +120,7 @@ def _load_results(results_dir: Path) -> tuple[pd.DataFrame, list[dict], float]:
 def _event_offsets(events: list[dict], trace_start_epoch: float) -> list[tuple[float, str]]:
     """Return [(t_sec, label)] for events that should appear on the plot."""
     keep = {"bump_rps", "attach_decoder", "attach_decoder_done", "split_traffic",
-            "start_backbone_begin", "start_backbone_done"}
+            "start_backbone_begin", "start_backbone_done", "adapt_failed"}
     out = []
     for e in events:
         if e["label"] not in keep:
@@ -134,6 +134,8 @@ def _event_offsets(events: list[dict], trace_start_epoch: float) -> list[tuple[f
         annot = ""
         if e["label"] == "attach_decoder_done" and "attach_e2e_ms" in params:
             annot = f" (+{float(params['attach_e2e_ms']):.0f} ms)"
+        if e["label"] == "start_backbone_done" and "start_e2e_ms" in params:
+            annot = f" (+{float(params['start_e2e_ms']) / 1000.0:.1f} s)"
         out.append((t, e["label"], annot))
     return out
 
@@ -259,6 +261,7 @@ _EVENT_STYLE = {
     "split_traffic":        ("tab:olive",  ":",  "split traffic"),
     "start_backbone_begin": ("tab:purple", "-",  "spinup begin"),
     "start_backbone_done":  ("tab:purple", "--", "spinup done"),
+    "adapt_failed":         ("black",      ":",  "adaptation FAILED"),
 }
 
 
@@ -278,10 +281,29 @@ def _color_cycle(n: int):
     return [cmap(i % cmap.N) for i in range(n)]
 
 
+# `done_event`: which event marks "adaptation complete" for the duration arrow
+# (default: split_traffic → attach_decoder_done → start_backbone_done).
 CASE_STYLES = {
     "case1": {"label": "Attach Decoder", "color": "#6B9AC4", "linestyle": "--", "marker": "^"},
-    "case5": {"label": "Start Backbone", "color": "#E06C75", "linestyle": "-",  "marker": "o"},
+    "case5": {"label": "Start Backbone", "color": "#E06C75", "linestyle": "-",  "marker": "o",
+              "done_event": "start_backbone_done"},
+    # case6 three-arm comparison (result dirs are named after the arm).
+    "shared":         {"label": "Shared",         "color": "#888888", "linestyle": "-.", "marker": "D"},
+    "fmvisor":        {"label": "FMVisor",        "color": "#E06C75", "linestyle": "-",  "marker": "o"},
+    "no_sharing_tpc": {"label": "No-sharing-TPC", "color": "#6B9AC4", "linestyle": "--", "marker": "^"},
 }
+
+
+def _case_done_time(case: dict) -> float | None:
+    """Trace time at which the case's adaptation counts as complete."""
+    style = CASE_STYLES.get(case["name"], {})
+    order = [style["done_event"]] if "done_event" in style else []
+    order += ["split_traffic", "attach_decoder_done", "start_backbone_done"]
+    for label in order:
+        t = _event_time(case["events"], label)
+        if t is not None:
+            return t
+    return None
 
 
 def _nice_axis_limit(value: float) -> float:
@@ -521,19 +543,11 @@ def plot_bumped_task_mean_response_time_comparison(
 
         # Collect event times (still in original trace-relative timebase).
         bump_t = None
-        attach_done_t = None
-        backbone_done_t = None
         for case in cases:
             bt = _event_time(case["events"], "bump_rps")
             if bt is not None and bump_t is None:
                 bump_t = bt
-            if case["name"] == "case1":
-                t = _event_time(case["events"], "split_traffic")
-                if t is None:
-                    t = _event_time(case["events"], "attach_decoder_done")
-                attach_done_t = t
-            if case["name"] == "case5":
-                backbone_done_t = _event_time(case["events"], "start_backbone_done")
+        done_times = {case["name"]: _case_done_time(case) for case in cases}
 
         # Workload-change vline (drawn first so it appears first in the legend).
         if bump_t is not None:
@@ -594,31 +608,25 @@ def plot_bumped_task_mean_response_time_comparison(
         # heights so they don't overlap. Each arrow is colored to match its
         # case and labeled with the elapsed time from "workload change" to the
         # adaptation-complete event.
-        if bump_t is not None and attach_done_t is not None:
-            c1_color = CASE_STYLES["case1"]["color"]
+        # One arrow per case, stacked at increasing heights in case order.
+        n_cases = len(cases)
+        y_fracs = ([0.72, 0.88] if n_cases <= 2
+                   else list(np.linspace(0.60, 0.90, n_cases)))
+        for case, y_frac in zip(cases, y_fracs):
+            done_t = done_times.get(case["name"])
+            if bump_t is None or done_t is None:
+                continue
+            color = CASE_STYLES.get(case["name"], {}).get("color", "#222222")
             x_s = bump_t - X_ORIGIN
-            x_e = attach_done_t - X_ORIGIN
-            ax.axvline(x_e, color=c1_color, linestyle=":",
-                       linewidth=1.2, zorder=0)
+            x_e = done_t - X_ORIGIN
+            ax.axvline(x_e, color=color, linestyle=":", linewidth=1.2, zorder=0)
             _draw_duration_arrow(
-                ax, x_s, x_e, y_frac=0.72,
-                color=c1_color,
+                ax, x_s, x_e, y_frac=y_frac,
+                color=color,
                 label=f"{(x_e - x_s):.1f}s",
-                # Span is <1s — centering the label inside is unreadable, so
-                # place it just to the left of the arrow start.
-                label_side="left",
-            )
-        if bump_t is not None and backbone_done_t is not None:
-            c5_color = CASE_STYLES["case5"]["color"]
-            x_s = bump_t - X_ORIGIN
-            x_e = backbone_done_t - X_ORIGIN
-            ax.axvline(x_e, color=c5_color, linestyle=":",
-                       linewidth=1.2, zorder=0)
-            _draw_duration_arrow(
-                ax, x_s, x_e, y_frac=0.88,
-                color=c5_color,
-                label=f"{(x_e - x_s):.1f}s",
-                label_side="center",
+                # A short span can't host a centered label — put it to the
+                # left of the arrow start instead.
+                label_side="left" if (x_e - x_s) < 3.0 else "center",
             )
 
         # Legend on top, outside the axes. Lifted slightly higher and given
@@ -626,7 +634,7 @@ def plot_bumped_task_mean_response_time_comparison(
         ax.legend(
             loc="lower center",
             bbox_to_anchor=(0.5, 1.02),
-            ncol=3,
+            ncol=min(4, len(cases) + 1),
             frameon=False,
             handlelength=1.6,
             columnspacing=1.0,
@@ -1149,7 +1157,7 @@ def _abbrev_device(name: str) -> str:
 
 
 def _draw_panel(ax, plan: dict, gpu_order: list[str], task_color: dict,
-                task_abbrev: dict) -> None:
+                task_abbrev: dict, gpu_tpcs: dict | None = None) -> None:
     """Draw one deployment diagram inside `ax` (axes set to 0..1, no spines).
 
     Each GPU column may host multiple deployments side-by-side (TPC sharing).
@@ -1183,8 +1191,9 @@ def _draw_panel(ax, plan: dict, gpu_order: list[str], task_color: dict,
     bb_y = BOTTOM + GPU_H + PAD
     task_y = bb_y + BB_H + PAD
 
-    # Total TPCs per A2 (used to render unused capacity as a free sub-column).
-    GPU_TPC_TOTAL = 5
+    # Total TPCs per GPU (used to render unused capacity as a free sub-column).
+    # From the run's device inventory when known; A2 (5 TPCs) otherwise.
+    gpu_tpcs = gpu_tpcs or {}
 
     x = 0.0
     for gpu_label in gpu_order:
@@ -1209,7 +1218,7 @@ def _draw_panel(ax, plan: dict, gpu_order: list[str], task_color: dict,
         all_have_tpc = devs and all(c is not None and c > 0 for c in tpc_counts)
         if all_have_tpc:
             used = sum(tpc_counts)
-            free = max(0, GPU_TPC_TOTAL - used)
+            free = max(0, int(gpu_tpcs.get(gpu_label, 5)) - used)
             slots = list(zip(devs, tpc_counts))  # (dev, count)
             if free > 0:
                 slots.append((None, free))
@@ -1271,7 +1280,8 @@ def _draw_panel(ax, plan: dict, gpu_order: list[str], task_color: dict,
 
 
 def plot_deployment_timeline(plan: dict, events: list[dict],
-                             out_path: Path, title_suffix: str = "") -> None:
+                             out_path: Path, title_suffix: str = "",
+                             gpu_tpcs: dict | None = None) -> None:
     """Render a horizontal strip of deployment diagrams, one per phase.
 
     A phase is the initial plan or the plan after a structural event
@@ -1325,7 +1335,7 @@ def plot_deployment_timeline(plan: dict, events: list[dict],
         prefix = "t=0" if i == 0 else f"t={t:.0f}s"
         ax.set_title(f"{label}  {prefix}",
                      fontsize=6.0, fontweight="bold", pad=2.0)
-        _draw_panel(ax, pl, gpu_order, task_color, task_abbrev)
+        _draw_panel(ax, pl, gpu_order, task_color, task_abbrev, gpu_tpcs)
         panel_axes.append(ax)
 
 
@@ -1350,6 +1360,77 @@ def plot_deployment_timeline(plan: dict, events: list[dict],
     print(f"[plot] wrote {out_path}")
 
 
+def _plot_case_comparison(parent: Path, case_names: list[str], out_dir: Path,
+                          bin_s: float) -> None:
+    """Per-case and overlaid bumped-task plots for sibling result dirs."""
+    if len(case_names) < 2:
+        return
+    case_data = [
+        case for case in
+        (_load_bumped_task_case(parent / name, bin_s) for name in case_names)
+        if case is not None
+    ]
+    if len(case_data) != len(case_names):
+        have = [c["name"] for c in case_data]
+        print(f"[plot] comparison needs {case_names}, found {have}; "
+              f"skipping bumped-task plots.")
+        return
+    raw_y_max = max(float(case["ts"]["mean_ms"].max())
+                    for case in case_data if not case["ts"].empty)
+    paper_y_max = _nice_axis_limit(raw_y_max)
+    raw_x_max = max(
+        float(max(
+            case["ts"]["t_center"].max() if not case["ts"].empty else 0.0,
+            case["arrival_vs_served"]["t_center"].max()
+            if not case["arrival_vs_served"].empty else 0.0,
+        ))
+        for case in case_data
+    )
+    paper_x_max = _nice_time_limit(raw_x_max)
+    raw_thr_y_max = max(
+        float(case["arrival_vs_served"][["arrival_rps", "served_rps"]].max().max())
+        for case in case_data if not case["arrival_vs_served"].empty
+    )
+    paper_thr_y_max = _nice_axis_limit(raw_thr_y_max)
+    for case in case_data:
+        plot_bumped_task_mean_response_time_case(
+            case,
+            out_dir / f"bumped_task_mean_response_time_{case['name']}.pdf",
+            bin_s=bin_s,
+            y_max=paper_y_max,
+            x_max=paper_x_max,
+        )
+        plot_bumped_task_throughput_case(
+            case,
+            out_dir / f"bumped_task_throughput_{case['name']}.pdf",
+            y_max=paper_thr_y_max,
+            x_max=paper_x_max,
+        )
+    plot_bumped_task_mean_response_time_comparison(
+        case_data,
+        out_dir / f"bumped_task_mean_response_time_{'_'.join(case_names)}.pdf",
+        bin_s=bin_s,
+        x_max=paper_x_max,
+        y_max=paper_y_max,
+    )
+    # Adaptation-time summary (bump → adaptation complete), one row per case.
+    rows = []
+    for case in case_data:
+        bump_t = _event_time(case["events"], "bump_rps")
+        done_t = _case_done_time(case)
+        rows.append({
+            "case": case["name"],
+            "bump_t_s": bump_t,
+            "adaptation_done_t_s": done_t,
+            "adaptation_s": (done_t - bump_t) if (bump_t is not None and done_t is not None) else None,
+            "failed": _event_time(case["events"], "adapt_failed") is not None,
+        })
+    summary_path = out_dir / f"adaptation_time_{'_'.join(case_names)}.csv"
+    pd.DataFrame(rows).to_csv(summary_path, index=False)
+    print(f"[plot] wrote {summary_path}")
+    print(pd.DataFrame(rows).to_string(index=False))
+
+
 # ────────────────────────────────────────────────────────────────────
 # Main
 # ────────────────────────────────────────────────────────────────────
@@ -1365,12 +1446,23 @@ def main() -> int:
     ap.add_argument("--zoom", default=None,
                     help="Zoom window for spike plot, format 'A:B' in seconds "
                          "(default: auto, centered on bump_rps event)")
+    ap.add_argument("--cases", default="case1,case5",
+                    help="Comma-separated sibling result dirs (next to "
+                         "--results-dir) to overlay in the bumped-task "
+                         "comparison, e.g. shared,fmvisor,no_sharing_tpc")
+    ap.add_argument("--compare-only", action="store_true",
+                    help="Only write the cross-case comparison plots")
     args = ap.parse_args()
     apply_paper_style()
 
     results_dir = Path(os.path.abspath(args.results_dir))
     out_dir = Path(os.path.abspath(args.out_dir)) if args.out_dir else Path(f"{results_dir}/plots") 
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    case_names = [c.strip() for c in args.cases.split(",") if c.strip()]
+    _plot_case_comparison(results_dir.parent, case_names, out_dir, args.bin_s)
+    if args.compare_only:
+        return 0
 
     df, events, trace_start_epoch = _load_results(results_dir)
     print(f"[plot] {len(df)} requests, "
@@ -1386,53 +1478,6 @@ def main() -> int:
     ts.to_csv(out_dir / "per_task_timeseries.csv", index=False)
     print(f"[plot] wrote {out_dir / 'per_task_timeseries.csv'}")
 
-    case_dirs = [results_dir.parent / "case1", results_dir.parent / "case5"]
-    case_data = [
-        case for case in
-        (_load_bumped_task_case(case_dir, args.bin_s) for case_dir in case_dirs)
-        if case is not None
-    ]
-    if len(case_data) == 2:
-        raw_y_max = max(float(case["ts"]["mean_ms"].max())
-                        for case in case_data if not case["ts"].empty)
-        paper_y_max = _nice_axis_limit(raw_y_max)
-        raw_x_max = max(
-            float(max(
-                case["ts"]["t_center"].max() if not case["ts"].empty else 0.0,
-                case["arrival_vs_served"]["t_center"].max()
-                if not case["arrival_vs_served"].empty else 0.0,
-            ))
-            for case in case_data
-        )
-        paper_x_max = _nice_time_limit(raw_x_max)
-        raw_thr_y_max = max(
-            float(case["arrival_vs_served"][["arrival_rps", "served_rps"]].max().max())
-            for case in case_data if not case["arrival_vs_served"].empty
-        )
-        paper_thr_y_max = _nice_axis_limit(raw_thr_y_max)
-        for case in case_data:
-            plot_bumped_task_mean_response_time_case(
-                case,
-                out_dir / f"bumped_task_mean_response_time_{case['name']}.pdf",
-                bin_s=args.bin_s,
-                y_max=paper_y_max,
-                x_max=paper_x_max,
-            )
-            plot_bumped_task_throughput_case(
-                case,
-                out_dir / f"bumped_task_throughput_{case['name']}.pdf",
-                y_max=paper_thr_y_max,
-                x_max=paper_x_max,
-            )
-        plot_bumped_task_mean_response_time_comparison(
-            case_data,
-            out_dir / "bumped_task_mean_response_time_case1_case5.pdf",
-            bin_s=args.bin_s,
-            x_max=paper_x_max,
-            y_max=paper_y_max,
-        )
-    else:
-        print("[plot] case1/case5 comparison unavailable; skipping bumped-task plot.")
 
     ts_dev = _per_task_device_timeseries(df, bin_s=args.bin_s)
     ts_dev.to_csv(out_dir / "per_task_device_timeseries.csv", index=False)
@@ -1488,10 +1533,17 @@ def main() -> int:
     if plan_path.is_file() and events_path.is_file():
         plan0 = json.loads(plan_path.read_text())
         all_events = json.loads(events_path.read_text())
+        gpu_tpcs = {}
+        resolved_path = results_dir / "scenario_resolved.json"
+        if resolved_path.is_file():
+            devices = json.loads(resolved_path.read_text()).get("devices") or {}
+            gpu_tpcs = {name: meta["tpcs"] for name, meta in devices.items()
+                        if isinstance(meta, dict) and "tpcs" in meta}
         plot_deployment_timeline(
             plan0, all_events,
             out_dir / "deployment_timeline.pdf",
             title_suffix=title_suffix,
+            gpu_tpcs=gpu_tpcs,
         )
     return 0
 

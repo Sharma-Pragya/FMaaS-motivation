@@ -13,6 +13,14 @@ device1 and device2 is achieved by setting both deployments' tasks[victim]
 
 Usage:
     python -u -m experiments.workload_adaptation.run --scenario experiments/workload_adaptation/scenarios/case1.json --output-dir experiments/workload_adaptation/results/case1
+
+Three-arm comparison (case6): pass --condition {shared,fmvisor,no_sharing_tpc}.
+The arm picks the base plan, the device-server settings, and the adaptation
+action (see configs/case6.py `arms`):
+    python -u -m experiments.workload_adaptation.run \
+        --scenario experiments/workload_adaptation/scenarios/case6.json \
+        --condition fmvisor \
+        --output-dir experiments/workload_adaptation/results_t4/case6/fmvisor
 """
 from __future__ import annotations
 
@@ -179,12 +187,84 @@ def _build_cold_start_spec(cfg, plan: dict) -> dict:
     return spec
 
 
+# ── Three-arm (case6) helpers ───────────────────────────────────────
+# These look deployments up by task / by URL rather than by backbone name:
+# under no_sharing_tpc one GPU runs several servers with the same backbone,
+# so (device_name, backbone) is not unique.
+
+def _find_deployment_for_task(plan: dict, device_name: str, task: str) -> dict:
+    for site in plan["sites"]:
+        for dep in site["deployments"]:
+            if dep["device_name"] == device_name and task in dep.get("tasks", {}):
+                return dep
+    raise KeyError(f"no deployment on device={device_name} serving task={task}")
+
+
+def _find_deployment_by_url(plan: dict, url: str) -> dict:
+    for site in plan["sites"]:
+        for dep in site["deployments"]:
+            if dep["device"] == url:
+                return dep
+    raise KeyError(f"no deployment at {url}")
+
+
+def _set_dep_task_rps(dep: dict, task: str, rps: float, task_type: str) -> None:
+    entry = dep.setdefault("tasks", {}).setdefault(task, {"type": task_type})
+    entry["request_per_sec"] = float(rps)
+    entry["total_requested_workload"] = float(rps)
+
+
+def _apply_arm_settings(plan: dict, arm: dict) -> None:
+    """Force the arm's device-server settings onto every deployment."""
+    for site in plan.get("sites", []):
+        for dep in site.get("deployments", []):
+            for key in ("isolation_mode", "scheduler_policy", "worker_mode", "staging"):
+                if key in arm:
+                    dep[key] = arm[key]
+
+
+def _build_arm_cold_start_spec(cfg, arm: dict, rps: float) -> dict:
+    """Deployment spec for a no_sharing_tpc-style cold start: a new backbone
+    server on the target GPU's free TPCs, loaded with the victim decoder."""
+    adapt = cfg.adaptation
+    dev_name = adapt["offload_target_device"]
+    dev_meta = cfg.devices[dev_name]
+    exp = cfg.experiment
+    victim = adapt["victim_task"]
+    spec = {
+        "device": f"{dev_meta['ip']}:{int(adapt['cold_start_port'])}",
+        "device_name": dev_name,
+        "device_type": dev_meta["type"],
+        "backbone": adapt["offload_target_backbone"],
+        "cuda": dev_meta["cuda"],
+        "decoders": [{
+            "task": victim,
+            "base_task": adapt["victim_base_task"],
+            "type": adapt["victim_decoder_type"],
+            "path": adapt["victim_decoder_path"],
+        }],
+        "tasks": {victim: {"type": adapt["victim_decoder_type"],
+                           "request_per_sec": float(rps),
+                           "total_requested_workload": float(rps)}},
+        "max_batch_size": exp.get("max_batch_size", 32),
+        "max_batch_wait_ms": exp.get("max_batch_wait_ms", 0),
+        "max_model_len": exp.get("max_model_len", 256),
+        "tpc_mode": "libsmctrl",
+        "tpc_partition": list(adapt["cold_start_tpc_partition"]),
+    }
+    for key in ("isolation_mode", "scheduler_policy", "worker_mode", "staging"):
+        if key in arm:
+            spec[key] = arm[key]
+    return spec
+
+
 # ────────────────────────────────────────────────────────────────────
 # Timeline executor
 # ────────────────────────────────────────────────────────────────────
 
 class ScenarioRunner:
-    def __init__(self, scenario_path: Path, output_dir: Path, seed: int = 42):
+    def __init__(self, scenario_path: Path, output_dir: Path, seed: int = 42,
+                 condition: str | None = None):
         self.scenario = json.loads(scenario_path.read_text())
         self.output_dir = output_dir
         self.seed = seed
@@ -192,8 +272,22 @@ class ScenarioRunner:
         cfg_module = self.scenario["config_module"]
         self.cfg = importlib.import_module(cfg_module)
 
+        # Three-arm mode: --condition selects an entry of cfg.arms, which
+        # names the base plan (<base_plan_dir>/<plan>.json) and server settings.
+        self.condition = condition
+        self.arm = None
+        if condition is not None:
+            arms = getattr(self.cfg, "arms", None)
+            if not arms or condition not in arms:
+                raise ValueError(f"--condition {condition!r} not in "
+                                 f"{cfg_module}.arms ({list(arms or {})})")
+            self.arm = arms[condition]
+            base_plan_rel = f"{self.scenario['base_plan_dir']}/{self.arm['plan']}.json"
+        else:
+            base_plan_rel = self.scenario["base_plan"]
+
         # Resolve base_plan path relative to scenario dir.
-        base_plan_path = (SCENARIO_DIR / self.scenario["base_plan"]).resolve()
+        base_plan_path = (SCENARIO_DIR / base_plan_rel).resolve()
         if not base_plan_path.is_file():
             raise FileNotFoundError(
                 f"base plan not found: {base_plan_path} — run "
@@ -393,12 +487,119 @@ class ScenarioRunner:
             "device2_rps": rps_dev2,
         })
 
+    async def _timeline_arm(self, runner: TraceRunner, start_epoch: float):
+        """Three-arm timeline (case6). Same spike for every arm; the arm's
+        native adaptation action starts at attach_at, and routing splits onto
+        device2 only once that action has returned."""
+        adapt = self.cfg.adaptation
+        victim = adapt["victim_task"]
+        vtype = adapt["victim_decoder_type"]
+        bumped = float(adapt["bumped_rps"])
+        share_dev2 = float(adapt["mirror_share_post_attach"])
+        target_dev = adapt["offload_target_device"]
+        origin_dep = _find_deployment_for_task(
+            runner.live_plan, adapt["victim_origin_device"], victim)
+
+        # Step 1: spike. The trace fires it; live_plan advertises it.
+        await self._wait_until(start_epoch, adapt["bump_at_s"])
+        bump_epoch = time.time()
+        self._record_event("bump_rps", {"task": victim, "new_rps": bumped,
+                                        "condition": self.condition})
+        _set_dep_task_rps(origin_dep, victim, bumped, vtype)
+        runner.invalidate_plan_cache()
+
+        # Step 2: the arm's adaptation action.
+        await self._wait_until(start_epoch, adapt["attach_at_s"])
+        rps_dev1 = bumped * (1.0 - share_dev2)
+        rps_dev2 = bumped * share_dev2
+        action_t0 = time.time()
+
+        if self.arm["adapt"] == "attach":
+            target_url = f"{self.cfg.devices[target_dev]['ip']}:{int(adapt['offload_target_port'])}"
+            target_dep = _find_deployment_by_url(runner.live_plan, target_url)
+            port = int(adapt["offload_target_port"])
+            self._record_event("attach_decoder", {
+                "device": target_dev, "port": port, "task": victim,
+                "condition": self.condition,
+            })
+            decoder_spec = [{
+                "task": victim,
+                "base_task": adapt["victim_base_task"],
+                "type": vtype,
+                "path": adapt["victim_decoder_path"],
+            }]
+            result = await _add_decoder_to_device(target_dep["device"], decoder_spec)
+            action_ms = (time.time() - action_t0) * 1000.0
+            status = result.get("status") if isinstance(result, dict) else None
+            print(f"[scenario] add_decoder ({self.condition}) e2e={action_ms:.1f} ms "
+                  f"status={status}")
+            self._record_event("attach_decoder_done", {
+                "device": target_dev, "port": port, "task": victim,
+                "attach_e2e_ms": action_ms,
+                "device_logger_summary": result.get("logger_summary") if isinstance(result, dict) else None,
+                "result_status": status,
+                "condition": self.condition,
+            })
+            ok = isinstance(status, str) and status.startswith("added_")
+            if ok:
+                target_dep.setdefault("decoders", []).append(decoder_spec[0])
+                _set_dep_task_rps(target_dep, victim, rps_dev2, vtype)
+
+        elif self.arm["adapt"] == "cold_start":
+            spec = _build_arm_cold_start_spec(self.cfg, self.arm, rps_dev2)
+            port = int(adapt["cold_start_port"])
+            self._record_event("start_backbone_begin", {
+                "device": target_dev, "backbone": spec["backbone"], "port": port,
+                "tpc_partition": spec["tpc_partition"], "condition": self.condition,
+            })
+            result = await _deploy_one(spec)
+            action_ms = (time.time() - action_t0) * 1000.0
+            status = result.get("status") if isinstance(result, dict) else None
+            print(f"[scenario] _deploy_one ({self.condition}) e2e={action_ms:.1f} ms "
+                  f"status={status}")
+            self._record_event("start_backbone_done", {
+                "device": target_dev, "backbone": spec["backbone"], "port": port,
+                "tpc_partition": spec["tpc_partition"],
+                "start_e2e_ms": action_ms, "result_status": status,
+                "condition": self.condition,
+            })
+            ok = isinstance(status, str) and status.startswith("loaded_")
+            if ok:
+                # Append it only now: the router must not see it before it is up.
+                # cleanup() kills every server listed in live_plan, this one included.
+                runner.live_plan["sites"][0]["deployments"].append(spec)
+        else:
+            raise ValueError(f"unknown arm adapt action {self.arm['adapt']!r}")
+
+        if not ok:
+            # Leave routing alone: the victim stays 100% on device1 for the
+            # rest of the run. Recorded so the plot / summary shows it.
+            print(f"[scenario] WARNING: adaptation failed for {self.condition} "
+                  f"(status={status}); traffic NOT split.")
+            self._record_event("adapt_failed", {"condition": self.condition,
+                                                "result_status": status})
+            return
+
+        # Step 3: split routing.
+        _set_dep_task_rps(origin_dep, victim, rps_dev1, vtype)
+        runner.invalidate_plan_cache()
+        self._record_event("split_traffic", {
+            "task": victim,
+            "device1_rps": rps_dev1,
+            "device2_rps": rps_dev2,
+            "action_e2e_ms": action_ms,
+            "bump_to_split_s": time.time() - bump_epoch,
+            "condition": self.condition,
+        })
+
     def prepare(self):
         """Synchronous setup: write artifacts, build trace, deploy base plan."""
         os.makedirs(self.output_dir, exist_ok=True)
         adapt = self.cfg.adaptation
 
         plan = json.loads(json.dumps(self.base_plan))
+        if self.arm is not None:
+            _apply_arm_settings(plan, self.arm)
         self._apply_runtime_defaults(plan)
 
         with open(self.output_dir / "deployment_plan.json", "w") as f:
@@ -409,6 +610,9 @@ class ScenarioRunner:
                 "adaptation": adapt,
                 "experiment": self.cfg.experiment,
                 "seed": self.seed,
+                "condition": self.condition,
+                "arm": self.arm,
+                "devices": getattr(self.cfg, "devices", None),
             }, f, indent=2, default=str)
 
         trace = _build_two_phase_trace(self.cfg, plan, self.seed)
@@ -440,9 +644,12 @@ class ScenarioRunner:
         if mode is None:
             mode = ("hot_attach" if self.scenario["case"] in ("case1", "case3")
                     else "cold_start_then_attach")
-        timeline_fn = (self._timeline_case1
-                       if mode == "hot_attach"
-                       else self._timeline_case2)
+        if self.arm is not None:
+            timeline_fn = self._timeline_arm
+        else:
+            timeline_fn = (self._timeline_case1
+                           if mode == "hot_attach"
+                           else self._timeline_case2)
         run_task = asyncio.create_task(runner.run(start_epoch=start_epoch))
         timeline_task = asyncio.create_task(timeline_fn(runner, start_epoch))
 
@@ -469,13 +676,15 @@ def main() -> int:
     ap.add_argument("--scenario", required=True)
     ap.add_argument("--output-dir", required=True)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--condition", default=None,
+                    help="three-arm scenarios only: shared | fmvisor | no_sharing_tpc")
     args = ap.parse_args()
 
     out = Path(os.path.abspath(args.output_dir))
     sc_path = Path(args.scenario)
     if not sc_path.is_absolute():
         sc_path = (Path.cwd() / sc_path).resolve()
-    scenario = ScenarioRunner(sc_path, out, seed=args.seed)
+    scenario = ScenarioRunner(sc_path, out, seed=args.seed, condition=args.condition)
 
     site_mgr, runner = scenario.prepare()
     try:

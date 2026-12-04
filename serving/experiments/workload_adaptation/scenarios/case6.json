@@ -1,0 +1,8 @@
+{
+  "name": "case6_three_arm_adaptation",
+  "case": "case6",
+  "mode": "three_arm",
+  "base_plan_dir": "deployments/case6/N3",
+  "config_module": "experiments.workload_adaptation.configs.case6",
+  "description": "Same trafficfore spike as case1, run under shared / fmvisor / no_sharing_tpc. shared and fmvisor hot-attach the decoder on device2 (thread vs task process); no_sharing_tpc cold-starts a TPC-pinned backbone on device2. Pick the arm with run.py --condition."
+}

@@ -49,17 +49,20 @@ def generate_case(case: str) -> Path:
         csb_gen.OUT_DIR = saved_out
 
     n = cfg.n_apps_list[0]
-    plan_path = OUT_DIR / case / f"N{n}" / "sharing.json"
-    if not plan_path.is_file():
-        raise RuntimeError(f"generator did not produce {plan_path}")
-    print(f"[workload_adaptation] base plan -> {plan_path}")
+    plan_path = None
+    for cond in cfg.conditions:
+        p = OUT_DIR / case / f"N{n}" / f"{cond}.json"
+        if not p.is_file():
+            raise RuntimeError(f"generator did not produce {p}")
+        print(f"[workload_adaptation] base plan ({cond}) -> {p}")
+        plan_path = plan_path or p
     return plan_path
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--case", required=True,
-                    choices=["case1", "case2", "case3", "case4","case5"],
+                    choices=["case1", "case2", "case3", "case4", "case5", "case6"],
                     help="which case config to load for plan generation")
     args = ap.parse_args()
     generate_case(args.case)
