@@ -1,0 +1,80 @@
+{
+  "sites": [
+    {
+      "id": "site2",
+      "deployments": [
+        {
+          "device": "172.31.47.203:8000",
+          "device_name": "device1",
+          "device_type": "NVIDIA T4",
+          "backbone": "momentlarge",
+          "cuda": "cuda:0",
+          "scheduler_policy": "fifo",
+          "worker_mode": "threaded",
+          "decoders": [
+            {
+              "task": "trafficfore",
+              "base_task": "trafficfore",
+              "type": "forecasting",
+              "path": "trafficfore_momentlarge_mlp"
+            },
+            {
+              "task": "exchangefore",
+              "base_task": "exchangefore",
+              "type": "forecasting",
+              "path": "exchangefore_momentlarge_mlp"
+            }
+          ],
+          "tasks": {
+            "trafficfore": {
+              "type": "forecasting",
+              "request_per_sec": 5.0,
+              "total_requested_workload": 5.0
+            },
+            "exchangefore": {
+              "type": "forecasting",
+              "request_per_sec": 5.0,
+              "total_requested_workload": 5.0
+            }
+          },
+          "isolation_mode": "shared",
+          "staging": "gpu",
+          "max_batch_size": 32,
+          "max_batch_wait_ms": 0,
+          "max_model_len": 256,
+          "gpu_memory_utilization": 0.85
+        },
+        {
+          "device": "172.31.32.138:8000",
+          "device_name": "device2",
+          "device_type": "NVIDIA T4",
+          "backbone": "momentlarge",
+          "cuda": "cuda:0",
+          "scheduler_policy": "fifo",
+          "worker_mode": "threaded",
+          "decoders": [
+            {
+              "task": "heartrate",
+              "base_task": "heartrate",
+              "type": "regression",
+              "path": "heartrate_momentlarge_mlp"
+            }
+          ],
+          "tasks": {
+            "heartrate": {
+              "type": "regression",
+              "request_per_sec": 5.0,
+              "total_requested_workload": 5.0
+            }
+          },
+          "isolation_mode": "shared",
+          "staging": "gpu",
+          "max_batch_size": 32,
+          "max_batch_wait_ms": 0,
+          "max_model_len": 256,
+          "gpu_memory_utilization": 0.85
+        }
+      ]
+    }
+  ]
+}

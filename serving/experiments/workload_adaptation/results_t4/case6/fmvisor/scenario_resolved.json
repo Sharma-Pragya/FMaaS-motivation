@@ -1,0 +1,78 @@
+{
+  "scenario": {
+    "name": "case6_three_arm_adaptation",
+    "case": "case6",
+    "mode": "three_arm",
+    "base_plan_dir": "deployments/case6/N3",
+    "config_module": "experiments.workload_adaptation.configs.case6",
+    "description": "Same trafficfore spike as case1, run under shared / fmvisor / no_sharing_tpc. shared and fmvisor hot-attach the decoder on device2 (thread vs task process); no_sharing_tpc cold-starts a TPC-pinned backbone on device2. Pick the arm with run.py --condition."
+  },
+  "adaptation": {
+    "victim_task": "trafficfore",
+    "victim_base_task": "trafficfore",
+    "victim_decoder_path": "trafficfore_momentlarge_mlp",
+    "victim_decoder_type": "forecasting",
+    "victim_origin_device": "device1",
+    "offload_target_device": "device2",
+    "offload_target_backbone": "momentlarge",
+    "offload_target_port": 8000,
+    "cold_start_port": 8010,
+    "cold_start_tpc_partition": [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "mirror_task_name": "trafficfore",
+    "bump_at_s": 30.0,
+    "attach_at_s": 30.0,
+    "stop_at_s": 120.0,
+    "baseline_rps": 5.0,
+    "bumped_rps": 50.0,
+    "mirror_share_post_attach": 0.5
+  },
+  "experiment": {
+    "trace": "poisson_per_task",
+    "duration": 420,
+    "max_batch_wait_ms": 0,
+    "max_batch_size": 32,
+    "isolation_mode": "shared",
+    "warmup_gap": 2.0,
+    "pretrace_warmup_secs": 15.0,
+    "max_model_len": 256,
+    "batch_mode": "fixedpoint"
+  },
+  "seed": 42,
+  "condition": "fmvisor",
+  "arm": {
+    "plan": "sharing",
+    "adapt": "attach",
+    "isolation_mode": "process",
+    "scheduler_policy": "stfq",
+    "worker_mode": "inline"
+  },
+  "devices": {
+    "device1": {
+      "type": "NVIDIA T4",
+      "mem": 15360,
+      "ip": "172.31.47.203",
+      "site_manager": "site2",
+      "cuda": "cuda:0",
+      "tpcs": 20
+    },
+    "device2": {
+      "type": "NVIDIA T4",
+      "mem": 15360,
+      "ip": "172.31.32.138",
+      "site_manager": "site2",
+      "cuda": "cuda:0",
+      "tpcs": 20
+    }
+  }
+}

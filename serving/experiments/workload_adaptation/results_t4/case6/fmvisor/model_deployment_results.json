@@ -1,0 +1,10 @@
+[
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 1394.228515625, 'gpu reserved': 1396.0}, 'decoder_processes': {'gpu peak': 96.001953125, 'gpu reserved': 96.001953125}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 1394.228515625, 'gpu reserved': 1396.0}, 'decoder_processes': {'gpu peak': 0.50146484375, 'gpu reserved': 0.50146484375}}"
+    }
+]

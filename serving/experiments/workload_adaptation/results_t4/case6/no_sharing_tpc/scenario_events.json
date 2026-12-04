@@ -1,0 +1,81 @@
+[
+  {
+    "epoch": 1796415892.3080912,
+    "label": "trace_start",
+    "params": {
+      "start_epoch": 1796415892.3058126
+    }
+  },
+  {
+    "epoch": 1796415922.309452,
+    "label": "bump_rps",
+    "params": {
+      "task": "trafficfore",
+      "new_rps": 50.0,
+      "condition": "no_sharing_tpc"
+    }
+  },
+  {
+    "epoch": 1796415922.309539,
+    "label": "start_backbone_begin",
+    "params": {
+      "device": "device2",
+      "backbone": "momentlarge",
+      "port": 8010,
+      "tpc_partition": [
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "condition": "no_sharing_tpc"
+    }
+  },
+  {
+    "epoch": 1796415947.9482117,
+    "label": "start_backbone_done",
+    "params": {
+      "device": "device2",
+      "backbone": "momentlarge",
+      "port": 8010,
+      "tpc_partition": [
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "start_e2e_ms": 25638.664722442627,
+      "result_status": "loaded_momentlarge",
+      "condition": "no_sharing_tpc"
+    }
+  },
+  {
+    "epoch": 1796415947.948269,
+    "label": "split_traffic",
+    "params": {
+      "task": "trafficfore",
+      "device1_rps": 25.0,
+      "device2_rps": 25.0,
+      "action_e2e_ms": 25638.664722442627,
+      "bump_to_split_s": 25.63882088661194,
+      "condition": "no_sharing_tpc"
+    }
+  },
+  {
+    "epoch": 1796416012.3612294,
+    "label": "trace_end",
+    "params": {}
+  }
+]

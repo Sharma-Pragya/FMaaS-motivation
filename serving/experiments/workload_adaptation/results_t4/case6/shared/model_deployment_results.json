@@ -1,0 +1,10 @@
+[
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 13734.268714000336, 'gpu time': 13734.3408203125, 'gpu peak': 1461.95456, 'gpu energy': 446.96, 'avg gpu util pct': 54.0, 'cpu dRSS': 590.196736}, 'add_decoder_trafficfore_momentlarge_mlp': {'wall time': 72.9923730000337, 'gpu time': 72.95667266845703, 'gpu peak': 50.332672, 'gpu energy': 3.277, 'avg gpu util pct': 6.0, 'cpu dRSS': -49.844224}, 'add_decoder_exchangefore_momentlarge_mlp': {'wall time': 69.93746699981784, 'gpu time': 69.90217590332031, 'gpu peak': 50.332672, 'gpu energy': 3.279, 'avg gpu util pct': 12.0, 'cpu dRSS': -50.2784}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 12955.749218000165, 'gpu time': 12955.7958984375, 'gpu peak': 1461.95456, 'gpu energy': 420.044, 'avg gpu util pct': 55.0, 'cpu dRSS': 588.32896}, 'add_decoder_heartrate_momentlarge_mlp': {'wall time': 6.624695000027714, 'gpu time': 6.6023359298706055, 'gpu peak': 0.525824, 'gpu energy': 0.0, 'avg gpu util pct': 55.0, 'cpu dRSS': 0.413696}}"
+    }
+]

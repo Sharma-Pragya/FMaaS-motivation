@@ -1,0 +1,58 @@
+[
+  {
+    "epoch": 1796415429.2404215,
+    "label": "trace_start",
+    "params": {
+      "start_epoch": 1796415429.2388873
+    }
+  },
+  {
+    "epoch": 1796415459.2397788,
+    "label": "bump_rps",
+    "params": {
+      "task": "trafficfore",
+      "new_rps": 50.0,
+      "condition": "shared"
+    }
+  },
+  {
+    "epoch": 1796415459.2398481,
+    "label": "attach_decoder",
+    "params": {
+      "device": "device2",
+      "port": 8000,
+      "task": "trafficfore",
+      "condition": "shared"
+    }
+  },
+  {
+    "epoch": 1796415459.5717657,
+    "label": "attach_decoder_done",
+    "params": {
+      "device": "device2",
+      "port": 8000,
+      "task": "trafficfore",
+      "attach_e2e_ms": 331.90298080444336,
+      "device_logger_summary": "{'add_decoder_trafficfore_momentlarge_mlp': {'wall time': 73.20563399980529, 'gpu time': 73.16976165771484, 'gpu peak': 50.332672, 'gpu energy': 3.252, 'avg gpu util pct': 9.0, 'cpu dRSS': -50.294784}}",
+      "result_status": "added_1_decoders",
+      "condition": "shared"
+    }
+  },
+  {
+    "epoch": 1796415459.5718,
+    "label": "split_traffic",
+    "params": {
+      "task": "trafficfore",
+      "device1_rps": 25.0,
+      "device2_rps": 25.0,
+      "action_e2e_ms": 331.90298080444336,
+      "bump_to_split_s": 0.33202481269836426,
+      "condition": "shared"
+    }
+  },
+  {
+    "epoch": 1796415549.2932599,
+    "label": "trace_end",
+    "params": {}
+  }
+]

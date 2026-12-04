@@ -10,7 +10,7 @@
 #    bash experiments/workload_adaptation/run_case6.sh
 #
 #  Env overrides:
-#    CONDITIONS   "shared fmvisor no_sharing_tpc"
+#    CONDITIONS   "no_sharing_tpc shared fmvisor"
 #    RESULTS_DIR  experiments/workload_adaptation/results_t4/case6
 #    SKIP_GEN     1   skip base-plan regeneration
 #    SKIP_PLOT    1   skip plotting at the end
@@ -21,7 +21,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SERVING_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$SERVING_DIR"
 
-CONDITIONS="${CONDITIONS:-shared fmvisor no_sharing_tpc}"
+CONDITIONS="${CONDITIONS:-no_sharing_tpc shared fmvisor}"
 RESULTS_DIR="${RESULTS_DIR:-experiments/workload_adaptation/results_t4/case6}"
 SKIP_GEN="${SKIP_GEN:-0}"
 SKIP_PLOT="${SKIP_PLOT:-0}"
@@ -64,7 +64,7 @@ if [[ "$SKIP_PLOT" != "1" ]]; then
     # Three-arm comparison → $RESULTS_DIR/plots
     python -m experiments.workload_adaptation.plot \
         --results-dir "$RESULTS_DIR/shared" \
-        --cases shared,fmvisor,no_sharing_tpc \
+        --cases no_sharing_tpc,shared,fmvisor \
         --out-dir "$RESULTS_DIR/plots" \
         --compare-only
 fi

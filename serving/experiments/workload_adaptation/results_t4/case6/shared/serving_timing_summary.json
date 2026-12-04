@@ -1,0 +1,26 @@
+{
+  "devices": {
+    "172.31.32.138:8000": {
+      "request_count": 2731,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 3.2393213856661114,
+      "avg_backend_exec_ms": 29.081096757422955,
+      "avg_backend_to_client_return_ms": 7.902981378533648,
+      "avg_end_to_end_ms": 40.22339952162272,
+      "avg_backend_start_to_start_ms": 43.95585278451661,
+      "avg_backend_idle_gap_ms": 22.138585101117144,
+      "backend_overlap_pairs": 1669
+    },
+    "172.31.47.203:8000": {
+      "request_count": 3070,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 3.5840685282157376,
+      "avg_backend_exec_ms": 29.815102244821357,
+      "avg_backend_to_client_return_ms": 8.08773048537562,
+      "avg_end_to_end_ms": 41.486901258412715,
+      "avg_backend_start_to_start_ms": 39.104838835839615,
+      "avg_backend_idle_gap_ms": 17.208742372917406,
+      "backend_overlap_pairs": 1934
+    }
+  }
+}

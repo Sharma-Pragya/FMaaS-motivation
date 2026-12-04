@@ -288,9 +288,11 @@ CASE_STYLES = {
     "case5": {"label": "Start Backbone", "color": "#E06C75", "linestyle": "-",  "marker": "o",
               "done_event": "start_backbone_done"},
     # case6 three-arm comparison (result dirs are named after the arm).
-    "shared":         {"label": "Shared",         "color": "#888888", "linestyle": "-.", "marker": "D"},
-    "fmvisor":        {"label": "FMVisor",        "color": "#E06C75", "linestyle": "-",  "marker": "o"},
-    "no_sharing_tpc": {"label": "No-sharing-TPC", "color": "#6B9AC4", "linestyle": "--", "marker": "^"},
+    # Colors / line styles / markers match sharing_benefit/tpc/plot.py.
+    # Plot order (and legend order) follows the --cases list: Partition, Share, FMVisor.
+    "no_sharing_tpc": {"label": "Partition", "color": "#6B9AC4", "linestyle": "--", "marker": "^"},
+    "shared":         {"label": "Share",     "color": "#F0A500", "linestyle": ":",  "marker": "v"},
+    "fmvisor":        {"label": "FMVisor",   "color": "#E06C75", "linestyle": "-",  "marker": "o"},
 }
 
 
@@ -549,10 +551,14 @@ def plot_bumped_task_mean_response_time_comparison(
                 bump_t = bt
         done_times = {case["name"]: _case_done_time(case) for case in cases}
 
-        # Workload-change vline (drawn first so it appears first in the legend).
+        # Workload-change vline, labeled in the plot rather than in the legend.
         if bump_t is not None:
             ax.axvline(bump_t - X_ORIGIN, color="#555555", linestyle="--",
-                       linewidth=1.3, label="Workload change", zorder=0)
+                       linewidth=1.3, label="_nolegend_", zorder=0)
+            ax.text(bump_t - X_ORIGIN - 0.6, 0.38, "Workload\nchange",
+                    transform=ax.get_xaxis_transform(),
+                    ha="right", va="center", multialignment="right",
+                    linespacing=1.0, color="#555555", fontsize=11)
 
         any_rows = False
         for case in cases:
@@ -634,7 +640,7 @@ def plot_bumped_task_mean_response_time_comparison(
         ax.legend(
             loc="lower center",
             bbox_to_anchor=(0.5, 1.02),
-            ncol=min(4, len(cases) + 1),
+            ncol=len(cases),
             frameon=False,
             handlelength=1.6,
             columnspacing=1.0,

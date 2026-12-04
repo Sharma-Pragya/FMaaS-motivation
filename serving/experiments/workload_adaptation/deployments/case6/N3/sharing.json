@@ -4,7 +4,7 @@
       "id": "site2",
       "deployments": [
         {
-          "device": "172.31.40.38:8000",
+          "device": "172.31.47.203:8000",
           "device_name": "device1",
           "device_type": "NVIDIA T4",
           "backbone": "momentlarge",
@@ -37,7 +37,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8000",
+          "device": "172.31.32.138:8000",
           "device_name": "device2",
           "device_type": "NVIDIA T4",
           "backbone": "momentlarge",

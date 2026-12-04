@@ -1,0 +1,58 @@
+[
+  {
+    "epoch": 1796415647.9358585,
+    "label": "trace_start",
+    "params": {
+      "start_epoch": 1796415647.9334488
+    }
+  },
+  {
+    "epoch": 1796415677.9348204,
+    "label": "bump_rps",
+    "params": {
+      "task": "trafficfore",
+      "new_rps": 50.0,
+      "condition": "fmvisor"
+    }
+  },
+  {
+    "epoch": 1796415677.9348981,
+    "label": "attach_decoder",
+    "params": {
+      "device": "device2",
+      "port": 8000,
+      "task": "trafficfore",
+      "condition": "fmvisor"
+    }
+  },
+  {
+    "epoch": 1796415684.7649865,
+    "label": "attach_decoder_done",
+    "params": {
+      "device": "device2",
+      "port": 8000,
+      "task": "trafficfore",
+      "attach_e2e_ms": 6830.077886581421,
+      "device_logger_summary": "no_logger",
+      "result_status": "added_1_decoders",
+      "condition": "fmvisor"
+    }
+  },
+  {
+    "epoch": 1796415684.7653382,
+    "label": "split_traffic",
+    "params": {
+      "task": "trafficfore",
+      "device1_rps": 25.0,
+      "device2_rps": 25.0,
+      "action_e2e_ms": 6830.077886581421,
+      "bump_to_split_s": 6.830519676208496,
+      "condition": "fmvisor"
+    }
+  },
+  {
+    "epoch": 1796415767.9928222,
+    "label": "trace_end",
+    "params": {}
+  }
+]

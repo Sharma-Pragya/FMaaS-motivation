@@ -27,7 +27,7 @@ experiment = {
     'trace':                 'poisson_per_task',
     'duration':              420,
     'max_batch_wait_ms':     0,
-    'max_batch_size':        3,
+    'max_batch_size':        32,
     'isolation_mode':        'shared',   # overridden per arm by run.py --condition
     'warmup_gap':            2.0,
     'pretrace_warmup_secs':  15.0,
@@ -37,9 +37,9 @@ experiment = {
 
 # ── Hardware inventory ───────────────────────────────────────────────
 devices = {
-    'device1': {'type': 'NVIDIA T4', 'mem': 15360, 'ip': '172.31.40.38',
+    'device1': {'type': 'NVIDIA T4', 'mem': 15360, 'ip': '172.31.47.203',
                 'site_manager': 'site2', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device2': {'type': 'NVIDIA T4', 'mem': 15360, 'ip': '172.31.34.115',
+    'device2': {'type': 'NVIDIA T4', 'mem': 15360, 'ip': '172.31.32.138',
                 'site_manager': 'site2', 'cuda': 'cuda:0', 'tpcs': 20},
 }
 
