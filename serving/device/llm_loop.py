@@ -39,6 +39,12 @@ every step() appends one JSON line to <path>:
              finished, summed decode context (as on_step), requests that
              decoded
     pre2     per task: sum of squared prompt lengths of prompts finished
+    pre_wip  per task: estimated prompt tokens processed for prompts whose
+             last chunk has NOT yet run (non-final chunked-prefill steps).
+             Derived from the engine's max_num_batched_tokens budget minus
+             decode and finished-prefill tokens, distributed proportionally
+             across in-flight prefills. Zero when no non-final chunks ran.
+             These steps are otherwise invisible: pre={} but wait_ms is high.
 """
 from __future__ import annotations
 
@@ -79,6 +85,10 @@ class LLMStepLoop:
         self._running: dict = {}      # engine request id -> [env, admit_ns, n_tokens_seen]
         self._next_id = 0
         self._idle_steps = 0
+        # pre_wip step-log support: lazily resolved per-step token budget and
+        # per-request count of prompt tokens already scheduled in prior chunks.
+        self._token_budget: int | None = None
+        self._tokens_pre_done: dict[str, int] = {}
         print(f"[{name}] policy={type(policy).__name__} max_running={self.max_running} "
               f"queue_k={self.queue_k}")
         # Step log (see the module docstring); off unless FMVISOR_STEP_LOG is set.
@@ -205,8 +215,10 @@ class LLMStepLoop:
             for task, k in decoded.items():
                 on_decode(task, k, n_decoding)
         if self._log is not None:
+            pre_wip = self._compute_pre_wip(outs, sum(decoded.values()),
+                                            sum(prompted.values()))
             self._write_step_log(t_call, t_ret, len(outs), k_max, decoded, prompted,
-                                 context, seqs, prompted2)
+                                 context, seqs, prompted2, pre_wip)
         # Safety net: requests we track but the engine no longer has.
         if self._running and not outs and self.runtime.llm_num_unfinished() == 0:
             self._idle_steps += 1
@@ -218,8 +230,63 @@ class LLMStepLoop:
         else:
             self._idle_steps = 0
 
+    def _compute_pre_wip(self, outs: list, decode_total: int,
+                         prompted_total: int) -> defaultdict:
+        """Estimate prompt tokens processed for non-final chunked-prefill requests.
+
+        For each request in this step whose prompt has not finished yet (pre=0
+        for that request because its last chunk hasn't run), estimate how many
+        prompt tokens the engine processed based on the total token budget minus
+        the decode and finished-prefill tokens already counted. Updates
+        self._tokens_pre_done per request across steps so successive chunks
+        accumulate correctly.
+        """
+        pre_wip: defaultdict = defaultdict(int)
+        # Lazily resolve the engine's per-step token budget on first step.
+        if self._token_budget is None:
+            try:
+                engine = self.runtime._llm_engine()
+                self._token_budget = (
+                    engine.scheduler_config.max_num_batched_tokens
+                    if engine is not None else 0)
+            except Exception:
+                self._token_budget = 0
+        if not self._token_budget:
+            return pre_wip
+        # Clean up tracking for requests that have moved past prefill (their
+        # first output token appeared this step, or they finished outright).
+        for rid in list(self._tokens_pre_done):
+            e = self._running.get(rid)
+            if e is None or e[2] > 0:   # gone or now decoding
+                del self._tokens_pre_done[rid]
+        # Find non-final-chunk requests in this step: appeared in outs and
+        # entry[2] is still 0 (no output tokens have been produced yet).
+        wip: list = []  # (rid, task, remaining_tokens)
+        for o in outs:
+            e = self._running.get(o.request_id)
+            if e is None or e[2] != 0:
+                continue
+            env = e[0]
+            n_prompt = getattr(env, "n_prompt", 0) or 0
+            done = self._tokens_pre_done.get(o.request_id, 0)
+            remaining = max(0, n_prompt - done)
+            if remaining > 0:
+                wip.append((o.request_id, env.task, remaining))
+        if not wip:
+            return pre_wip
+        # Distribute the available prefill budget proportionally to remaining
+        # prompt tokens across all in-flight non-final-chunk requests.
+        available = max(0, self._token_budget - decode_total - prompted_total)
+        total_remaining = sum(r[2] for r in wip)
+        for rid, task, remaining in wip:
+            chunk = min(remaining,
+                        available * remaining // max(total_remaining, 1))
+            pre_wip[task] += chunk
+            self._tokens_pre_done[rid] = self._tokens_pre_done.get(rid, 0) + chunk
+        return pre_wip
+
     def _write_step_log(self, t_call, t_ret, n_outs, k_max, decoded, prompted,
-                        context, seqs, prompted2) -> None:
+                        context, seqs, prompted2, pre_wip) -> None:
         try:
             unfinished = self.runtime.llm_num_unfinished()
         except Exception:
@@ -235,6 +302,7 @@ class LLMStepLoop:
             "admitted": self._admitted,
             "dec": dict(decoded), "pre": dict(prompted), "ctx": dict(context),
             "seqs": dict(seqs), "pre2": dict(prompted2),
+            "pre_wip": dict(pre_wip),
         }
         self._admitted = 0
         self._log_last_end = t_ret

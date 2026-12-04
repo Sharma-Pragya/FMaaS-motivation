@@ -900,13 +900,16 @@ class TokenBFQPolicy:
                      "own"     each pays a_s x its tokens / n: its own tokens'
                                share, what it pays per token alone (a full
                                pass of its own); the rest of a_s is not charged
+                     "proportional"  a_s is spread across ALL tokens in the pass
+                               (adapter and plain alike), each paying a_s/n;
+                               reflects that a_s lengthens the step for everyone
     Weights: w = 1/rps from task rates, else 1.
     """
 
     def __init__(self, cost: LLMTokenCostModel, weights: Dict[str, float] | None = None,
                  adapter_ms: Dict[str, object] | None = None, adapter_pass: str = "tenant"):
-        if adapter_pass not in ("tenant", "own"):
-            raise ValueError(f"adapter_pass must be 'tenant' or 'own', not {adapter_pass!r}")
+        if adapter_pass not in ("tenant", "own", "proportional"):
+            raise ValueError(f"adapter_pass must be 'tenant', 'own' or 'proportional', not {adapter_pass!r}")
         self.adapter_pass = adapter_pass
         self.cost = cost
         self._weights: Dict[str, float] = dict(weights or {})
@@ -978,8 +981,15 @@ class TokenBFQPolicy:
             k_all = k_out + prompt_tokens.get(t, 0)
             ms = (k_all * share + k_out * (self.cost.c_d + self._a(t)[1])
                   + self.cost.c_kv * ctx.get(t, 0))
-            if t in lora and n_lora > 0:
-                ms += a_s * lora[t] / (n_lora if self.adapter_pass == "tenant" else n)
+            if a_s > 0 and n_lora > 0:
+                if self.adapter_pass == "tenant":
+                    if t in lora:
+                        ms += a_s * lora[t] / n_lora
+                elif self.adapter_pass == "own":
+                    if t in lora:
+                        ms += a_s * lora[t] / n
+                else:  # proportional
+                    ms += a_s * k_all / n
             self._charge(t, ms)
 
     def _a(self, task: str) -> tuple:

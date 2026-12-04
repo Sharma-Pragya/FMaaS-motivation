@@ -1,0 +1,31 @@
+{
+  "phase_boundaries_s": [
+    120.0
+  ],
+  "aggressor_rps_phases": [
+    10.0
+  ],
+  "condition": "Alone-B",
+  "failures": {},
+  "tasks": [
+    "qwenB"
+  ],
+  "services": {
+    "qwenB": "conversation"
+  },
+  "adapters": {
+    "qwenB": "none"
+  },
+  "rps": {
+    "qwenB": 10.0
+  },
+  "victim_task": "qwenA",
+  "aggressor_task": "qwenB",
+  "victim_rps_phases": [
+    10.0
+  ],
+  "max_prompt": 4096,
+  "max_output": 1024,
+  "backbone": "qwen2.5-3b",
+  "warmup_burst_secs": 15.0
+}

@@ -1,0 +1,35 @@
+{
+  "phase_boundaries_s": [
+    180.0
+  ],
+  "aggressor_rps_phases": [
+    4.72
+  ],
+  "condition": "FMVisor-VTC",
+  "failures": {},
+  "tasks": [
+    "qwenA",
+    "qwenB"
+  ],
+  "services": {
+    "qwenA": "conversation",
+    "qwenB": "conversation"
+  },
+  "adapters": {
+    "qwenA": "qwenA_r64",
+    "qwenB": "none"
+  },
+  "rps": {
+    "qwenA": 4.72,
+    "qwenB": 4.72
+  },
+  "victim_task": "qwenA",
+  "aggressor_task": "qwenB",
+  "victim_rps_phases": [
+    4.72
+  ],
+  "max_prompt": 4096,
+  "max_output": 1024,
+  "backbone": "qwen2.5-3b",
+  "warmup_burst_secs": 15.0
+}

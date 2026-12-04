@@ -1,0 +1,70 @@
+Experiment config - Fri Dec  4 00:16:47 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 128 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0327578:0:9.63176  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7
+
+----------------------------------------------------------------
+Experiment config - Fri Dec  4 01:21:26 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 128 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0327578:0:9.63176  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7
+
+----------------------------------------------------------------
+Experiment config - Fri Dec  4 01:23:14 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 128 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0327578:0:9.63176  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7
+
+----------------------------------------------------------------
+Experiment config - Fri Dec  4 03:15:45 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 128 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0332088:0:9.14063  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7
+
+----------------------------------------------------------------
+Experiment config - Fri Dec  4 03:57:47 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_prop   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0332088:0:9.14063  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7
+
+----------------------------------------------------------------
+Experiment config - Fri Dec  4 03:59:34 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r256   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r256,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=4.19,qwenB=4.19 (alone capacity A=5.008 B=6.975 rps, x0.7)
+Duration 180s   caps prompt<=4096 output<=1024   seed 7
+Conditions: fmvisor_prop   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 128 gpu_mem 0.85 max_lora_rank 256
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/server_profile/costs.json (config B256)  adapter ms: qwenA=0.0332088:0:9.14063  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r256/seed7

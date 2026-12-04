@@ -32,7 +32,7 @@ export FM_SLOTS="${FM_SLOTS:-512}"
 export STEP_LOG="${STEP_LOG:-1}"
 CASES="${CASES:-adapter_r256 adapter_r64}"
 SEEDS="${SEEDS:-7 8 9}"
-ARMS="${CONDITIONS:-fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own}"
+ARMS="${CONDITIONS:-fmvisor_fcfs,fmvisor_vtc,fmvisor,fmvisor_own,fmvisor_prop}"
 PROFILE_CONFIGS="${PROFILE_CONFIGS:-B256 D256 E256}"
 
 # Python and paths as the experiment's (server_lib.sh), without its EXIT trap

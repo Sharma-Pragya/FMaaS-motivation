@@ -75,15 +75,24 @@ def analyze(name: str, cfg: str, rows: list, model: LLMTokenCostModel) -> dict:
     steps = sum(max(r["k_max"], 1) for r in rows if r["outs"] > 0)
     ahead = sum(1 for r in rows if r["k_max"] > 1) / len(rows)
     tot = lambda key: sum(sum(r[key].values()) for r in rows)
+    tot_r = lambda r, key: sum(r[key].values()) if r.get(key) else 0
     pre, dec, ctx = tot("pre"), tot("dec"), tot("ctx")
     pre2 = sum(sum((r.get("pre2") or {}).values()) for r in rows)   # older logs: none
+    pre_wip = sum(sum((r.get("pre_wip") or {}).values()) for r in rows)
     occ = statistics.mean(r["unfinished"] for r in rows)
     occ_p10 = sorted(r["unfinished"] for r in rows)[len(rows) // 10]
     seqs = statistics.mean(sum(r["seqs"].values()) for r in rows if r["outs"] > 0)
     parts = {"c0 x steps": model.c0 * steps, "c_p x prompt": model.c_p * pre,
              "c_d x decode": model.c_d * dec, "c_kv x context": model.c_kv * ctx,
              "c_pq x prompt^2": model.c_pq * pre2}
+    if pre_wip:
+        parts["c_p x wip_chunks"] = model.c_p * pre_wip
     model_ms = sum(parts.values())
+    # Step classification: true decode-only / hidden non-final chunks / visible mixed.
+    has_wip = lambda r: bool((r.get("pre_wip") or {}) and sum((r.get("pre_wip") or {}).values()) > 0)
+    n_true_dec  = sum(1 for r in rows if tot_r(r, "dec") > 0 and tot_r(r, "pre") == 0 and not has_wip(r))
+    n_hidden_ch = sum(1 for r in rows if has_wip(r) and tot_r(r, "pre") == 0)
+    n_vis_mixed = sum(1 for r in rows if tot_r(r, "pre") > 0)
     s = span_ms / 1e3
     print(f"\n=== {name} (config {cfg}): {s:.0f} s backlogged, {len(rows)} loop iterations "
           f"({len(rows) / s:.1f}/s)")
@@ -92,7 +101,12 @@ def analyze(name: str, cfg: str, rows: list, model: LLMTokenCostModel) -> dict:
     print(f"  engine  requests in the engine: mean {occ:.0f}, p10 {occ_p10}   "
           f"requests decoding per step {seqs:.0f}   engine steps {steps} ({steps / s:.1f}/s, "
           f"{span_ms / max(steps, 1):.1f} ms each)")
-    print(f"  work    prompt {pre / s:.0f} tok/s   decode {dec / s:.0f} tok/s   "
+    if pre_wip:
+        print(f"  steps   true decode-only {n_true_dec} ({n_true_dec / max(len(rows), 1):.1%})   "
+              f"hidden chunks (pre_wip>0) {n_hidden_ch} ({n_hidden_ch / max(len(rows), 1):.1%})   "
+              f"visible mixed {n_vis_mixed} ({n_vis_mixed / max(len(rows), 1):.1%})")
+    wip_str = f"   wip chunks {pre_wip / s:.0f} tok/s" if pre_wip else ""
+    print(f"  work    prompt {pre / s:.0f} tok/s{wip_str}   decode {dec / s:.0f} tok/s   "
           f"mean decode context {ctx / max(dec, 1):.0f}")
     print(f"  model   profile GPU time {model_ms / span_ms:6.1%} of wall time   (" +
           ", ".join(f"{k} {v / span_ms:.1%}" for k, v in parts.items()) + ")")

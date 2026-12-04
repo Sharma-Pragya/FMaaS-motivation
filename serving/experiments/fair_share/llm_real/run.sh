@@ -75,12 +75,13 @@ source "$SERVING_DIR/$EXP/server_lib.sh"
 CASE="${CASE:-same}"
 TASK_A=qwenA; TASK_B=qwenB
 case "$CASE" in
+    plain)       D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=none,$TASK_B=none";      D_RANK=8;  D_CFG=B ;;
     same)        D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA,$TASK_B=qwenB";   D_RANK=8;  D_CFG=C ;;
     adapter)     D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA,$TASK_B=none";    D_RANK=8;  D_CFG=B ;;
     adapter_r64) D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA_r64,$TASK_B=none"; D_RANK=64; D_CFG=B ;;
     adapter_r256) D_SERVICES="$TASK_A=conversation,$TASK_B=conversation"; D_ADAPTERS="$TASK_A=qwenA_r256,$TASK_B=none"; D_RANK=256; D_CFG=B256 ;;
     shapes)      D_SERVICES="$TASK_A=code,$TASK_B=conversation";         D_ADAPTERS="$TASK_A=qwenA,$TASK_B=qwenB";   D_RANK=8;  D_CFG=C ;;
-    *) echo "ERROR: CASE must be same, adapter, adapter_r64, adapter_r256 or shapes" >&2; exit 1 ;;
+    *) echo "ERROR: CASE must be plain, same, adapter, adapter_r64, adapter_r256 or shapes" >&2; exit 1 ;;
 esac
 SERVICES="${SERVICES:-$D_SERVICES}"
 ADAPTERS="${ADAPTERS:-$D_ADAPTERS}"
@@ -106,7 +107,7 @@ RESULTS_BASE="${RESULTS_BASE:-$CASE_DIR/seed$SEED}"
 IFS=',' read -ra COND_LIST <<< "$CONDITIONS"
 IFS=',' read -ra RATIO_LIST <<< "$WEIGHT_RATIOS"
 want() { local c; for c in "${COND_LIST[@]}"; do [[ "$c" == "$1" ]] && return 0; done; return 1; }
-want_arms() { want fmvisor_fcfs || want fmvisor_vtc || want fmvisor || want fmvisor_own; }
+want_arms() { want fmvisor_fcfs || want fmvisor_vtc || want fmvisor || want fmvisor_own || want fmvisor_prop; }
 
 # BFQ costs (step 2): this GPU's server profile (profile_server.sh ->
 # server_profile/costs.json) if there is one, else the offline profile
@@ -124,7 +125,7 @@ done
 BFQ_PROFILE="$(IFS=','; echo "${_resolved[*]}")"
 BFQ_LORA_CONFIG="${BFQ_LORA_CONFIG:-$D_CFG}"
 BFQ_CKV_MS="${BFQ_CKV_MS:-}"
-if want fmvisor || want fmvisor_own; then
+if want fmvisor || want fmvisor_own || want fmvisor_prop; then
     for _p in "${_resolved[@]}"; do
         [[ -f "$_p" ]] || { echo "ERROR: BFQ_PROFILE not found: $_p (run profile_server.sh first)" >&2; exit 1; }
     done
@@ -241,6 +242,9 @@ for ratio in "${RATIO_LIST[@]}"; do
     if want fmvisor;     then run_arm "$RESULTS_BASE" "fmvisor_$tag"     FMVisor-BFQ bfq "$rates" --rps "$RPS"; fi
     if want fmvisor_own; then
         BFQ_ADAPTER_PASS=own run_arm "$RESULTS_BASE" "fmvisor_own_$tag" FMVisor-BFQ-own bfq "$rates" --rps "$RPS"
+    fi
+    if want fmvisor_prop; then
+        BFQ_ADAPTER_PASS=proportional run_arm "$RESULTS_BASE" "fmvisor_prop_$tag" FMVisor-BFQ-prop bfq "$rates" --rps "$RPS"
     fi
 done
 

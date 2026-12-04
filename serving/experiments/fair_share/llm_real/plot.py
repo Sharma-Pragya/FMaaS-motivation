@@ -59,6 +59,7 @@ VTC_OUTPUT_WEIGHT = 2   # VTC's price of an output token, in prompt tokens
 ARMS = [("fmvisor_fcfs", "FCFS"), ("fmvisor_vtc_1_1", "VTC"), ("fmvisor_1_1", "BFQ")]
 CLIENT_COLORS = {"A": "#34495E", "B": "#A9B8C6"}   # as fair_share/plots_combined.py
 CASE_LABELS = {   # legend text per case: what distinguishes A from B
+    "plain":   ("A: plain", "B: plain"),
     "adapter": ("A: rank-8 LoRA", "B: no adapter"),
     "adapter_r64": ("A: rank-64 LoRA", "B: no adapter"),
     "adapter_r256": ("A: rank-256 LoRA", "B: no adapter"),

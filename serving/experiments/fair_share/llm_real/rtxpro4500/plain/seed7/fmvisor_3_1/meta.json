@@ -1,0 +1,35 @@
+{
+  "phase_boundaries_s": [
+    180.0
+  ],
+  "aggressor_rps_phases": [
+    5.0
+  ],
+  "condition": "FMVisor-BFQ",
+  "failures": {},
+  "tasks": [
+    "qwenA",
+    "qwenB"
+  ],
+  "services": {
+    "qwenA": "conversation",
+    "qwenB": "conversation"
+  },
+  "adapters": {
+    "qwenA": "none",
+    "qwenB": "none"
+  },
+  "rps": {
+    "qwenA": 5.0,
+    "qwenB": 5.0
+  },
+  "victim_task": "qwenA",
+  "aggressor_task": "qwenB",
+  "victim_rps_phases": [
+    5.0
+  ],
+  "max_prompt": 4096,
+  "max_output": 1024,
+  "backbone": "qwen2.5-3b",
+  "warmup_burst_secs": 15.0
+}

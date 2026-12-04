@@ -45,7 +45,7 @@ FIG_W = 3.33
 # (subcaption, results dir under fair_share/, victim task, aggressor task)
 PANELS = [
     ("Moment-L", "tsfm/results_t4_v2", "ecgclass", "gestureclass"),
-    ("Qwen-3B",  "llm/results_l40s",   "qwenA",    "qwenB"),
+    ("Qwen-3B",  "llm_real/rtxpro4500/plain/seed7",   "qwenA",    "qwenB"),
 ]
 W_A, W_B = 3, 1
 

@@ -28,7 +28,8 @@ from pathlib import Path
 
 A, B = "qwenA", "qwenB"
 ARMS = [("fmvisor_fcfs", "FCFS"), ("fmvisor_vtc_1_1", "VTC"),
-        ("fmvisor_1_1", "BFQ (tenant)"), ("fmvisor_own_1_1", "BFQ (own)")]
+        ("fmvisor_1_1", "BFQ (tenant)"), ("fmvisor_own_1_1", "BFQ (own)"),
+        ("fmvisor_prop_1_1", "BFQ (prop)")]
 
 
 def completed(path: Path):

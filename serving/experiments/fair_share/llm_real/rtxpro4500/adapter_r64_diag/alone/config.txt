@@ -1,0 +1,10 @@
+Experiment config - Thu Dec  3 21:35:54 UTC 2026
+GPU: rtxpro4500 (NVIDIA RTX PRO 4500 Blackwell Server Edition)
+Case: adapter_r64   services: qwenA=conversation,qwenB=conversation   adapters: qwenA=qwenA_r64,qwenB=none
+Backbone: qwen2.5-3b   rates: qwenA=10,qwenB=10 (alone)
+Duration 120s   caps prompt<=4096 output<=1024   seed 7
+Conditions: alone   weight ratios (A:B): 1:1
+vLLM v1 max_model_len 5200 max_num_seqs 256 gpu_mem 0.85 max_lora_rank 64
+FMVisor: slots/task 512 backlog 102400 max prompt 4200
+BFQ profile: /NFS/FMaaS-motivation/serving/experiments/fair_share/llm_real/rtxpro4500/profile/raw.jsonl (config B)  adapter ms: none  c_kv ms: profile
+Results base: experiments/fair_share/llm_real/rtxpro4500/adapter_r64_diag/alone
