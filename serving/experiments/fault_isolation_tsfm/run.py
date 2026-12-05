@@ -116,6 +116,19 @@ def task_names(n: int) -> list:
     return [FAULT_TASK] + [f"A{i}" for i in range(1, n)]
 
 
+def poisson_arrivals(task: str, rate: float, warmup: float, duration: float, seed: int) -> list:
+    """Open-loop arrival times (s, relative to t = 0), Poisson at `rate` req/s,
+    generated up front from a stream seeded per task, so every mode sees the
+    same arrivals (as memory_isolation_vision/run.py:arrivals)."""
+    rng = random.Random(f"{seed}-{task}")
+    out, t = [], -warmup
+    while True:
+        t += rng.expovariate(rate)
+        if t >= duration:
+            return out
+        out.append(t)
+
+
 def fault_dir(exp_dir: Path, kind: str) -> Path:
     """Mirrors lora_fair_share/fault_plot.py --fault-kind."""
     return exp_dir / ("fault" if kind == "gpu" else f"fault_{kind}")
@@ -571,7 +584,7 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
            "names": names, "max_batch": args.max_batch or n * args.clients,
            "batch_window_s": args.batch_window_ms / 1000, "fault_kind": args.fault_kind,
            "leak_mb_s": args.leak_mb_per_s}
-    if mode == "fmvisor" and args.clients != 1:
+    if mode == "fmvisor" and args.clients != 1 and args.rate <= 0:
         raise RuntimeError("fmvisor has one IPC slot per task: --clients must be 1")
     req_qs = [ctx.Queue() for _ in range(n)]   # the queue each task sends on now
     rep_qs = [ctx.Queue() for _ in range(n)]   # the reply queue its server writes now
@@ -649,8 +662,9 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
                 del inflight[rid]
                 events.append({"kind": "fail", "comp": comp, "tenant": names[t],
                                "rid": rid, "t": rel(ts)})
-                clients[ci]["busy"] = False
-                clients[ci]["next"] = ts + args.retry_backoff
+                if ci is not None:     # closed loop: the client retries later
+                    clients[ci]["busy"] = False
+                    clients[ci]["next"] = ts + args.retry_backoff
         if comp == "backbone":            # its task processes die with it
             for c in comps:
                 if c.startswith("task-") and status[c]:
@@ -691,8 +705,9 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
             _, ci, t_send = hit
             events.append({"kind": "ok", "tenant": names[t], "rid": rid, "t": rel(ts),
                            "n_tok": 1, "lat_ms": round((ts - t_send) * 1e3, 3)})
-            clients[ci]["busy"] = False
-            clients[ci]["next"] = ts + args.think_time
+            if ci is not None:
+                clients[ci]["busy"] = False
+                clients[ci]["next"] = ts + args.think_time
 
     def restart(comp: str) -> None:
         """Start a dead direct child once more, without the fault (s_be, be, sp).
@@ -775,6 +790,29 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         c["next"] = t_start + 0.05 * stagger.random()
     seq = 0
     next_mem = t_start
+    # Open loop (--rate > 0): each task sends at its Poisson arrival times,
+    # whether or not earlier requests are done; requests queue at the server.
+    pending_arr = None
+    if args.rate > 0:
+        pending_arr = {t: poisson_arrivals(names[t], args.rate, args.warmup,
+                                           args.duration, args.seed)[::-1]
+                       for t in range(n)}
+
+    def send(t: int, ci, now: float) -> None:
+        nonlocal seq
+        rid = f"{names[t]}-{seq}"
+        seq += 1
+        if all(status[x] for x in chain[t]):
+            if ci is not None:
+                clients[ci]["busy"] = True
+            inflight[rid] = (t, ci, now)
+            req_qs[t].put(rid)
+        else:   # a component it needs is down: fails at once
+            down = next(x for x in chain[t] if not status[x])
+            events.append({"kind": "fail", "comp": down, "tenant": names[t],
+                           "rid": rid, "t": rel(now)})
+            if ci is not None:
+                clients[ci]["next"] = now + args.retry_backoff
 
     while True:
         now = time.monotonic()
@@ -783,21 +821,15 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         if mem.ok and now >= next_mem:
             sample_mem(now)
             next_mem += args.mem_period
-        for ci, c in enumerate(clients):
-            if c["busy"] or c["next"] > now:
-                continue
-            t = c["t"]
-            rid = f"{names[t]}-{seq}"
-            seq += 1
-            if all(status[x] for x in chain[t]):
-                c["busy"] = True
-                inflight[rid] = (t, ci, now)
-                req_qs[t].put(rid)
-            else:
-                down = next(x for x in chain[t] if not status[x])
-                events.append({"kind": "fail", "comp": down, "tenant": names[t],
-                               "rid": rid, "t": rel(now)})
-                c["next"] = now + args.retry_backoff
+        if pending_arr is not None:
+            for t, arr in pending_arr.items():     # reversed: next arrival last
+                while arr and t_zero + arr[-1] <= now:
+                    arr.pop()
+                    send(t, None, now)
+        else:
+            for ci, c in enumerate(clients):
+                if not c["busy"] and c["next"] <= now:
+                    send(c["t"], ci, now)
         drain_status()
         drain_replies()
         check_exits()
@@ -817,6 +849,7 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         "fault_kind": args.fault_kind, "fault_at": args.fault_at,
         "duration": args.duration, "warmup": args.warmup, "clients": args.clients,
         "think_time": args.think_time, "retry_backoff": args.retry_backoff,
+        "rate": args.rate,   # > 0: open-loop Poisson req/s per task; 0: closed loop
         "backbone": args.backbone, "max_batch": cfg["max_batch"],
         "batch_window_ms": args.batch_window_ms, "device": args.device,
         "leak_mb_per_s": args.leak_mb_per_s if args.fault_kind == "leak" else None,
@@ -847,6 +880,8 @@ def main() -> None:
     ap.add_argument("--max-batch", type=int, default=None,
                     help="cross-task backbone batch (s_be, fmvisor); default all requests")
     ap.add_argument("--batch-window-ms", type=float, default=1.0)
+    ap.add_argument("--rate", type=float, default=0.0,
+                    help="open loop: Poisson req/s per task (0 = closed-loop --clients)")
     ap.add_argument("--think-time", type=float, default=0.0)
     ap.add_argument("--retry-backoff", type=float, default=0.5)
     ap.add_argument("--fault-kind", choices=FAULT_KINDS, default="gpu")

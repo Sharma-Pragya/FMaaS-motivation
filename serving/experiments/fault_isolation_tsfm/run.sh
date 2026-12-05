@@ -14,7 +14,7 @@
 #   EXP_DIR=experiments/fault_isolation_tsfm/results_t4 bash experiments/fault_isolation_tsfm/run.sh
 #
 # Recovery (restart whatever died once, record recovery time), two tasks:
-#   NTASKS=2 KINDS=gpu MODES=s_be,sp,fmvisor RESTART=1 DURATION=60 \
+#   NTASKS=2 KINDS=gpu MODES=s_be,sp,fmvisor RESTART=1 RATE=10 DURATION=60 \
 #   EXP_DIR=experiments/fault_isolation_tsfm/results_t4_n2 bash experiments/fault_isolation_tsfm/run.sh
 #
 # Memory leak in the faulty task's decoder (plotted with mem_plot.py):
@@ -40,6 +40,7 @@ FAULT_AT="${FAULT_AT:-15}"
 LEAK_MB_S="${LEAK_MB_S:-400}"
 CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
 RESTART="${RESTART:-0}"
+RATE="${RATE:-0}"            # >0: open-loop Poisson req/s per task; 0: closed loop
 RESTART_FLAG=""
 [[ "$RESTART" == "1" ]] && RESTART_FLAG="--restart"
 EXP_DIR="${EXP_DIR:-experiments/fault_isolation_tsfm/results}"
@@ -63,11 +64,12 @@ mkdir -p "$LOG_DIR"
 
 for KIND in $KINDS; do
     echo ""
-    echo "[RUN] fault=$KIND modes=$MODES ntasks=$NTASKS clients=$CLIENTS backbone=$BACKBONE restart=$RESTART"
+    echo "[RUN] fault=$KIND modes=$MODES ntasks=$NTASKS clients=$CLIENTS backbone=$BACKBONE restart=$RESTART rate=$RATE"
     $PYTHON -u experiments/fault_isolation_tsfm/run.py \
         --modes        "$MODES"      \
         --n-tasks      "$NTASKS"     \
         --clients      "$CLIENTS"    \
+        --rate         "$RATE"       \
         --backbone     "$BACKBONE"   \
         --warmup       "$WARMUP"     \
         --duration     "$DURATION"   \
