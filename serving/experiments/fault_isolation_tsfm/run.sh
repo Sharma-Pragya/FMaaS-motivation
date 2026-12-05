@@ -10,8 +10,12 @@
 #
 # Overrides:
 #   KINDS="gpu segv" MODES="s_be,be,sp,fmvisor" NTASKS=8 CLIENTS=1 \
-#   WARMUP=10 DURATION=40 FAULT_AT=15 CUDA_DEVICE=cuda:0 \
+#   WARMUP=10 DURATION=40 FAULT_AT=15 CUDA_DEVICE=cuda:0 RESTART=0 \
 #   EXP_DIR=experiments/fault_isolation_tsfm/results_t4 bash experiments/fault_isolation_tsfm/run.sh
+#
+# Recovery (restart whatever died once, record recovery time), two tasks:
+#   NTASKS=2 KINDS=gpu MODES=s_be,sp,fmvisor RESTART=1 DURATION=60 \
+#   EXP_DIR=experiments/fault_isolation_tsfm/results_t4_n2 bash experiments/fault_isolation_tsfm/run.sh
 #
 # Memory leak in the faulty task's decoder (plotted with mem_plot.py):
 #   KINDS=leak MODES=s_be,be,sp DURATION=60 LEAK_MB_S=400 \
@@ -35,6 +39,9 @@ DURATION="${DURATION:-40}"
 FAULT_AT="${FAULT_AT:-15}"
 LEAK_MB_S="${LEAK_MB_S:-400}"
 CUDA_DEVICE="${CUDA_DEVICE:-cuda:0}"
+RESTART="${RESTART:-0}"
+RESTART_FLAG=""
+[[ "$RESTART" == "1" ]] && RESTART_FLAG="--restart"
 EXP_DIR="${EXP_DIR:-experiments/fault_isolation_tsfm/results}"
 
 # FMTK provides the backbone and decoders (same default as isolation_mechanisms).
@@ -56,7 +63,7 @@ mkdir -p "$LOG_DIR"
 
 for KIND in $KINDS; do
     echo ""
-    echo "[RUN] fault=$KIND modes=$MODES ntasks=$NTASKS clients=$CLIENTS backbone=$BACKBONE"
+    echo "[RUN] fault=$KIND modes=$MODES ntasks=$NTASKS clients=$CLIENTS backbone=$BACKBONE restart=$RESTART"
     $PYTHON -u experiments/fault_isolation_tsfm/run.py \
         --modes        "$MODES"      \
         --n-tasks      "$NTASKS"     \
@@ -69,6 +76,7 @@ for KIND in $KINDS; do
         --leak-mb-per-s "$LEAK_MB_S" \
         --device       "$CUDA_DEVICE" \
         --exp-dir      "$EXP_DIR"    \
+        $RESTART_FLAG                \
         2>&1 | tee "$LOG_DIR/fault_${KIND}.log"
     if [[ "$KIND" == "leak" ]]; then
         $PYTHON experiments/fault_isolation_tsfm/mem_plot.py --exp-dir "$EXP_DIR"

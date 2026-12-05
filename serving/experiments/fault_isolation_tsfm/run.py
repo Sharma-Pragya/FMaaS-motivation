@@ -49,9 +49,19 @@ Modes (where P's decoder runs is what the fault takes down):
              process_context_ipc). The backbone process reports a dead task
              process and stops serving it; the other tasks go on.
 
-No recovery: whatever dies stays down. A request fails if a component serving
-it dies with it in flight, or if it is sent while one is down. Nothing is
-replayed.
+A request fails if a component serving it dies with it in flight, or if it is
+sent while one is down. Nothing is replayed.
+
+Recovery (--restart; off by default, so earlier runs reproduce): whatever
+died is started once more, without the fault, and the run records when it
+serves again ("restarts": t_down, t_up, recovery_s in summary.jsonl).
+    s_be, be, sp  the parent starts the dead process again: a new server or
+             instance, which loads its own backbone copy before it serves.
+    fmvisor  the backbone process starts a new process for the dead task
+             only: it maps the same IPC slots and loads its decoder; the
+             backbone keeps serving the other tasks and is never reloaded.
+A restarted component gets fresh queues: a process that died inside a queue
+call can leave that queue's lock held.
 
 Output, same format as lora_fair_share/fault.py so its fault_plot.py plots it
 (--exp-dir <this exp-dir>; the req/s plot is the meaningful one, n_tok = 1):
@@ -171,7 +181,7 @@ class FaultyDecoder:
 
 def _decoder(t: int, cfg: dict, t_fault, rep_q):
     head = im.make_head(t, cfg["backbone"], cfg["classes"], cfg["device"])
-    if t == 0:
+    if t == 0 and t_fault is not None:   # None: a restarted P, which does not fault again
         return head, FaultyDecoder(head, cfg["fault_kind"], t_fault, rep_q, cfg["device"],
                                    cfg["leak_mb_s"])
     return head, head
@@ -388,7 +398,10 @@ def fm_task_main(t: int, cfg: dict, inputs, features, req_q, rep_q, sched_q, don
             rep_q.put(("done", rid, time.monotonic()))
 
 
-def fm_backbone_main(cfg: dict, req_qs, rep_qs, status_q, t_fault, stop) -> None:
+def fm_backbone_main(cfg: dict, req_qs, rep_qs, status_q, t_fault, stop,
+                     spare_req=None, spare_rep=None) -> None:
+    """spare_req / spare_rep (--restart): one fresh request and reply queue per
+    task, made by the parent, for the task's replacement process."""
     device, n, names = cfg["device"], cfg["n"], cfg["names"]
     cuda = im._is_cuda(device)
     _set_device(device)
@@ -436,13 +449,40 @@ def fm_backbone_main(cfg: dict, req_qs, rep_qs, status_q, t_fault, stop) -> None
     window = cfg["batch_window_s"]
     parent_pid = os.getppid()
     ctx_stream = torch.cuda.stream(bb_stream) if cuda else im.nullcontext()
+    respawned: set = set()     # tasks already restarted once
+    pending: dict = {}         # task -> ready queue of its replacement, until it is ready
     with ctx_stream, torch.inference_mode():
         while not stop.is_set() and os.getppid() == parent_pid:
-            # A dead task is reported once and never batched again.
+            # A dead task is reported once and not batched until it is back.
             for t in range(n):
                 if up[t] and procs[t].exitcode is not None:
                     up[t] = False
                     status_q.put(("down", f"task-{names[t]}", time.monotonic()))
+                    if spare_req is not None and t not in respawned:
+                        # Replace only the task's process. Fresh scheduling queue,
+                        # done event and ready queue: the dead process may hold
+                        # the old ones' locks. Same IPC slots; no fault this time.
+                        respawned.add(t)
+                        sched_qs[t] = ctx.Queue()
+                        done[t] = ctx.Event()
+                        rq = ctx.Queue()
+                        procs[t] = ctx.Process(
+                            target=fm_task_main, name=f"task-{names[t]}", daemon=True,
+                            args=(t, cfg, inputs, features, spare_req[t], spare_rep[t],
+                                  sched_qs[t], done[t], rq, None, stop))
+                        procs[t].start()
+                        pending[t] = rq
+            # The backbone keeps batching the other tasks while a replacement starts.
+            for t, rq in list(pending.items()):
+                try:
+                    rq.get_nowait()
+                except queue.Empty:
+                    if procs[t].exitcode is not None:   # the replacement died too
+                        del pending[t]
+                    continue
+                del pending[t]
+                up[t] = True
+                status_q.put(("up", f"task-{names[t]}", time.monotonic()))
             slots: list = []
             poll(slots)
             if not slots:
@@ -533,29 +573,47 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
            "leak_mb_s": args.leak_mb_per_s}
     if mode == "fmvisor" and args.clients != 1:
         raise RuntimeError("fmvisor has one IPC slot per task: --clients must be 1")
-    req_qs = [ctx.Queue() for _ in range(n)]
-    rep_qs = [ctx.Queue() for _ in range(n)]
+    req_qs = [ctx.Queue() for _ in range(n)]   # the queue each task sends on now
+    rep_qs = [ctx.Queue() for _ in range(n)]   # the reply queue its server writes now
+    rep_all = [[q] for q in rep_qs]            # every reply queue a task has had; all drained
     status_q = ctx.Queue()
     t_fault = ctx.Value("d", 0.0)
     stop = ctx.Event()
-
-    procs: dict = {}      # direct children, watched through exitcode
-    if mode == "s_be":
-        procs["server"] = ctx.Process(target=s_be_main, name="server",
-                                      args=(cfg, req_qs, rep_qs, status_q, t_fault))
-        chain = {t: ["server"] for t in range(n)}
-    elif mode in ("be", "sp"):
+    # fmvisor --restart: the backbone process starts the replacement task
+    # process, so the parent hands it the replacement's queues up front.
+    spare_req = spare_rep = None
+    if mode == "fmvisor" and args.restart:
+        spare_req = [ctx.Queue() for _ in range(n)]
+        spare_rep = [ctx.Queue() for _ in range(n)]
         for t in range(n):
-            comp = f"inst-{names[t]}"
+            rep_all[t].append(spare_rep[t])
+
+    def new_proc(comp: str, tf):
+        """The serving process for comp; tf = t_fault, None for a restart."""
+        if comp == "server":
+            return ctx.Process(target=s_be_main, name=comp,
+                               args=(cfg, list(req_qs), list(rep_qs), status_q, tf))
+        if comp.startswith("inst-"):
+            t = names.index(comp[len("inst-"):])
             tpcs = (t, n) if mode == "sp" else None   # instance t of n
-            procs[comp] = ctx.Process(target=instance_main, name=comp,
-                                      args=(t, comp, cfg, req_qs[t], rep_qs[t], status_q,
-                                            t_fault if t == 0 else None, tpcs))
+            return ctx.Process(target=instance_main, name=comp,
+                               args=(t, comp, cfg, req_qs[t], rep_qs[t], status_q,
+                                     tf if t == 0 else None, tpcs))
+        return ctx.Process(target=fm_backbone_main, name=comp,
+                           args=(cfg, req_qs, rep_qs, status_q, tf, stop,
+                                 spare_req, spare_rep))
+
+    if mode == "s_be":
+        chain = {t: ["server"] for t in range(n)}
+        top = ["server"]
+    elif mode in ("be", "sp"):
         chain = {t: [f"inst-{names[t]}"] for t in range(n)}
+        top = [f"inst-{names[t]}" for t in range(n)]
     else:
-        procs["backbone"] = ctx.Process(target=fm_backbone_main, name="backbone",
-                                        args=(cfg, req_qs, rep_qs, status_q, t_fault, stop))
         chain = {t: ["backbone", f"task-{names[t]}"] for t in range(n)}
+        top = ["backbone"]
+    procs: dict = {c: new_proc(c, t_fault) for c in top}   # direct children, watched through exitcode
+    restarted: set = set()
     comps = sorted({c for cs in chain.values() for c in cs})
     status = {c: False for c in comps}
 
@@ -571,6 +629,18 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         status[comp] = up
         events.append({"kind": "up" if up else "down", "comp": comp, "t": rel(ts)})
         if up:
+            # Back after a restart: close its outage and record the recovery time.
+            for d in reversed(downs):
+                if d["comp"] == comp and d["t_up"] is None:
+                    d["t_up"] = rel(ts)
+                    if d["t_up"] is not None and d["t_down"] is not None:
+                        d["recovery_s"] = round(d["t_up"] - d["t_down"], 3)
+                        print(f"    {comp} up at t={d['t_up']:.1f}s "
+                              f"(recovery {d['recovery_s']:.2f}s)", flush=True)
+                    if spare_req is not None and comp.startswith("task-"):
+                        t = names.index(comp[len("task-"):])
+                        req_qs[t] = spare_req[t]     # the replacement reads this one
+                    break
             return
         downs.append({"comp": comp, "t_down": rel(ts), "t_up": None})
         print(f"    {comp} down at t={rel(ts) if t_zero else float('nan'):.1f}s", flush=True)
@@ -596,35 +666,56 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
 
     def drain_replies() -> None:
         for t in range(n):
-            while True:
-                try:
-                    msg = rep_qs[t].get_nowait()
-                except queue.Empty:
-                    break
-                except Exception:   # a channel left half-written by a dead process
-                    break
-                if msg[0] == "fault":
-                    events.append({"kind": "fault", "tenant": names[t], "t": rel(msg[1])})
-                    continue
-                if msg[0] == "leak":
-                    events.append({"kind": "leak", "tenant": names[t], "t": rel(msg[1]),
-                                   "mb": round(msg[2], 1)})
-                    continue
-                _, rid, ts = msg
-                hit = inflight.pop(rid, None)
-                if hit is None:
-                    continue
-                _, ci, t_send = hit
-                events.append({"kind": "ok", "tenant": names[t], "rid": rid, "t": rel(ts),
-                               "n_tok": 1, "lat_ms": round((ts - t_send) * 1e3, 3)})
-                clients[ci]["busy"] = False
-                clients[ci]["next"] = ts + args.think_time
+            for rq in rep_all[t]:
+                drain_one(t, rq)
+
+    def drain_one(t: int, rq) -> None:
+        while True:
+            try:
+                msg = rq.get_nowait()
+            except queue.Empty:
+                break
+            except Exception:   # a channel left half-written by a dead process
+                break
+            if msg[0] == "fault":
+                events.append({"kind": "fault", "tenant": names[t], "t": rel(msg[1])})
+                continue
+            if msg[0] == "leak":
+                events.append({"kind": "leak", "tenant": names[t], "t": rel(msg[1]),
+                               "mb": round(msg[2], 1)})
+                continue
+            _, rid, ts = msg
+            hit = inflight.pop(rid, None)
+            if hit is None:
+                continue
+            _, ci, t_send = hit
+            events.append({"kind": "ok", "tenant": names[t], "rid": rid, "t": rel(ts),
+                           "n_tok": 1, "lat_ms": round((ts - t_send) * 1e3, 3)})
+            clients[ci]["busy"] = False
+            clients[ci]["next"] = ts + args.think_time
+
+    def restart(comp: str) -> None:
+        """Start a dead direct child once more, without the fault (s_be, be, sp).
+        Its tasks get fresh queues; it reports "up" when it serves again."""
+        for t in range(n):
+            if comp in chain[t]:
+                req_qs[t] = ctx.Queue()
+                rep_qs[t] = ctx.Queue()
+                rep_all[t].append(rep_qs[t])
+        restarted.add(comp)
+        procs[comp] = new_proc(comp, None)
+        procs[comp].start()
+        print(f"    restarting {comp}", flush=True)
 
     def check_exits() -> None:
-        for comp, p in procs.items():
+        for comp, p in list(procs.items()):
             if p.exitcode is not None and status[comp]:
                 print(f"    {comp} exited ({p.exitcode})", flush=True)
                 mark(comp, False, time.monotonic())
+                # fmvisor restarts the dead task inside its backbone process;
+                # the backbone itself is not restarted.
+                if args.restart and mode != "fmvisor" and comp not in restarted:
+                    restart(comp)
 
     def shutdown() -> None:
         stop.set()
@@ -731,7 +822,9 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         "leak_mb_per_s": args.leak_mb_per_s if args.fault_kind == "leak" else None,
         "gpu_total_mb": round(mem.total_mb, 1) if mem.ok else None,
         "gpu_peak_used_mb": round(peak_used, 1) if mem.ok else None,
-        "restarts": downs,   # every component that went down; nothing restarts
+        "restart": bool(args.restart),
+        # every component that went down; t_up / recovery_s once it served again
+        "restarts": downs,
         "ok": {t: count(t, "ok") for t in names},
         "fail": {t: count(t, "fail") for t in names},
         "victims_ok": sum(count(t, "ok") for t in victims),
@@ -765,6 +858,8 @@ def main() -> None:
     ap.add_argument("--warmup", type=float, default=10.0, help="load before t = 0")
     ap.add_argument("--duration", type=float, default=40.0)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--restart", action="store_true",
+                    help="start whatever died once more and record its recovery time")
     ap.add_argument("--startup-timeout", type=float, default=600.0)
     ap.add_argument("--device", default="cuda:0")
     ap.add_argument("--exp-dir", type=Path, default=EXP_DIR / "results")
@@ -797,7 +892,7 @@ def main() -> None:
         print(f"    victims: ok={summary['victims_ok']} fail={summary['victims_fail']} "
               f"rps {summary['victims_rps_before']} -> {summary['victims_rps_after']}  "
               f"{FAULT_TASK}: ok={summary['ok'][FAULT_TASK]} fail={summary['fail'][FAULT_TASK]}  "
-              f"down={[(d['comp'], d['t_down'] and round(d['t_down'], 1)) for d in summary['restarts']]}",
+              f"down={[(d['comp'], d['t_down'] and round(d['t_down'], 1), d.get('recovery_s')) for d in summary['restarts']]}",
               flush=True)
 
 
