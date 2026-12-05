@@ -4,8 +4,8 @@ results (same layout as isolation_eval/fault_recovery_mockup.py).
 
     (a) victims' throughput over time (completed requests per 1 s bin, summed
         over victim tasks), with P's fault marked
-    (b) recovery time of whatever died (server, P's instance, or P's task),
-        from summary.jsonl (run with --restart)
+    (b) P's downtime: its fault -> its first successful reply after the
+        restart (p_downtime_s in summary.jsonl; run with --restart)
 
 Reads <exp-dir>/fault/{summary.jsonl, events_<mode>.csv}; the last summary line
 per mode wins. Writes <exp-dir>/fault/fault_recovery.{png,pdf}.
@@ -74,7 +74,10 @@ def victim_tput(rows, victims, duration, bin_s):
 
 
 def recovery(s: dict):
-    """Recovery time (s) of the first component that went down, or None."""
+    """P's downtime (s): its fault -> its first successful reply after it.
+    Older runs without p_downtime_s fall back to the restart's ready signal."""
+    if s.get("p_downtime_s") is not None:
+        return s["p_downtime_s"]
     for d in s.get("restarts") or []:
         if d.get("recovery_s") is not None:
             return d["recovery_s"]

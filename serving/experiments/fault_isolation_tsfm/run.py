@@ -53,8 +53,12 @@ A request fails if a component serving it dies with it in flight, or if it is
 sent while one is down. Nothing is replayed.
 
 Recovery (--restart; off by default, so earlier runs reproduce): whatever
-died is started once more, without the fault, and the run records when it
-serves again ("restarts": t_down, t_up, recovery_s in summary.jsonl).
+died is started once more, without the fault and without warm-up (a real
+restart serves the first request cold). summary.jsonl records
+    p_downtime_s   P's fault -> P's first successful reply after it: what a
+                   user of P sees, cold first request included
+    restarts       per component that went down: t_down, t_up (process says
+                   it is ready), recovery_s = t_up - t_down
     s_be, be, sp  the parent starts the dead process again: a new server or
              instance, which loads its own backbone copy before it serves.
     fmvisor  the backbone process starts a new process for the dead task
@@ -235,7 +239,8 @@ def s_be_main(cfg: dict, req_qs, rep_qs, status_q, t_fault) -> None:
     backbone = im.make_backbone(cfg["backbone"], device)
     decs = [_decoder(t, cfg, t_fault, rep_qs[t]) for t in range(n)]
     xs = [im.make_input(t, cfg["backbone"], device) for t in range(n)]
-    im.warm_up(backbone, [h for h, _ in decs], device, cfg["max_batch"], cfg["backbone"])
+    if t_fault is not None:   # None: a restart, which serves its first request cold
+        im.warm_up(backbone, [h for h, _ in decs], device, cfg["max_batch"], cfg["backbone"])
     bb_stream = torch.cuda.Stream(device=device) if cuda else None
     task_streams = [torch.cuda.Stream(device=device) if cuda else None for _ in range(n)]
     local_q: queue.Queue = queue.Queue()
@@ -349,7 +354,8 @@ def instance_main(t: int, comp: str, cfg: dict, req_q, rep_q, status_q, t_fault,
         backbone = im.make_backbone(cfg["backbone"], device)
         head, dec = _decoder(t, cfg, t_fault, rep_q)
         x = im.make_input(t, cfg["backbone"], device)
-        im.warm_up(backbone, [head], device, 1, cfg["backbone"])
+        if t_fault is not None:   # None: a restart, which serves its first request cold
+            im.warm_up(backbone, [head], device, 1, cfg["backbone"])
     status_q.put(("up", comp, time.monotonic()))
     parent_pid = os.getppid()
     with stream_ctx, torch.inference_mode():
@@ -367,7 +373,7 @@ def instance_main(t: int, comp: str, cfg: dict, req_q, rep_q, status_q, t_fault,
 # ---------------------------------------------------------------------------
 
 def fm_task_main(t: int, cfg: dict, inputs, features, req_q, rep_q, sched_q, done,
-                 ready_q, t_fault, stop) -> None:
+                 ready_q, t_fault, stop, warm: bool = True) -> None:
     """Own process => own CUDA context. `inputs`/`features` live in the
     backbone process's VRAM and arrived through CUDA IPC; slot t is ours.
 
@@ -381,9 +387,10 @@ def fm_task_main(t: int, cfg: dict, inputs, features, req_q, rep_q, sched_q, don
     backbone_pid = os.getppid()
     head, dec = _decoder(t, cfg, t_fault, rep_q)
     x = im.make_input(t, cfg["backbone"], device)
-    with torch.inference_mode():
-        head(features[t:t + 1])      # warm the decoder's kernels in this context
-    im._sync(device)
+    if warm:   # not on a restart, which serves its first request cold
+        with torch.inference_mode():
+            head(features[t:t + 1])  # warm the decoder's kernels in this context
+        im._sync(device)
     ready_q.put(t)
 
     def over() -> bool:
@@ -482,7 +489,7 @@ def fm_backbone_main(cfg: dict, req_qs, rep_qs, status_q, t_fault, stop,
                         procs[t] = ctx.Process(
                             target=fm_task_main, name=f"task-{names[t]}", daemon=True,
                             args=(t, cfg, inputs, features, spare_req[t], spare_rep[t],
-                                  sched_qs[t], done[t], rq, None, stop))
+                                  sched_qs[t], done[t], rq, None, stop, False))
                         procs[t].start()
                         pending[t] = rq
             # The backbone keeps batching the other tasks while a replacement starts.
@@ -841,6 +848,16 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         return sum(e.get("tenant") == t and e["kind"] == kind and e["t"] is not None
                    and lo <= e["t"] < hi for e in events)
 
+    def p_downtime(evs):
+        """P's fault -> P's first successful reply after it (None: never)."""
+        tf = next((e["t"] for e in evs if e["kind"] == "fault"
+                   and e.get("tenant") == FAULT_TASK and e["t"] is not None), None)
+        if tf is None:
+            return None
+        ok = [e["t"] for e in evs if e["kind"] == "ok" and e.get("tenant") == FAULT_TASK
+              and e["t"] is not None and e["t"] > tf]
+        return round(min(ok) - tf, 3) if ok else None
+
     victims = names[1:]
     pre, post = args.fault_at, args.duration - args.fault_at
     summary = {
@@ -858,6 +875,7 @@ def run_mode(mode: str, args) -> tuple[list, dict]:
         "restart": bool(args.restart),
         # every component that went down; t_up / recovery_s once it served again
         "restarts": downs,
+        "p_downtime_s": p_downtime(events),
         "ok": {t: count(t, "ok") for t in names},
         "fail": {t: count(t, "fail") for t in names},
         "victims_ok": sum(count(t, "ok") for t in victims),
@@ -927,7 +945,8 @@ def main() -> None:
         print(f"    victims: ok={summary['victims_ok']} fail={summary['victims_fail']} "
               f"rps {summary['victims_rps_before']} -> {summary['victims_rps_after']}  "
               f"{FAULT_TASK}: ok={summary['ok'][FAULT_TASK]} fail={summary['fail'][FAULT_TASK]}  "
-              f"down={[(d['comp'], d['t_down'] and round(d['t_down'], 1), d.get('recovery_s')) for d in summary['restarts']]}",
+              f"down={[(d['comp'], d['t_down'] and round(d['t_down'], 1), d.get('recovery_s')) for d in summary['restarts']]}  "
+              f"{FAULT_TASK} downtime={summary['p_downtime_s']}s",
               flush=True)
 
 
