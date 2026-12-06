@@ -16,7 +16,7 @@ fair_share/llm_real (prompt <= --max-prompt, output <= --max-output tokens;
 the server forces the output length with --ignore-eos). Each app draws its
 sizes with a fixed seed and B's arrival times are seeded, so every mode sends
 the same requests. Every server's Control("stats") is polled every
---stats-period s (memory_isolation/vision/run.py's StatsPoller): GPU memory,
+--stats-period s (StatsPoller, as memory_isolation/vision's): GPU memory,
 the engine's weights and KV pool, and per app the KV its requests hold
 (device/llm_loop.py kv_snapshot). At --duration the requests still open are
 cancelled (status cancelled_at_end).
@@ -60,8 +60,78 @@ def _load(name: str, rel: str):
 
 # Request sizes, prompts, deploy, warm-up: fair_share/llm_real's.
 LLM = _load("_llm_real_run", "experiments/fair_share/llm_real/run.py")
-# Arrival times (Poisson by thinning, the ramp) and the stats poller: the vision run's.
-VIS = _load("_mem_vision_run", "experiments/memory_isolation/vision/run.py")
+
+
+# ---------------------------------------------------------------------------
+# Arrival times and the stats poller (as memory_isolation/vision/run.py)
+# ---------------------------------------------------------------------------
+
+def poisson_times(seed: int, duration: float, rate_fn) -> list:
+    """Arrival times of a Poisson process with rate rate_fn(t), by thinning."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    r_max = max(rate_fn(t) for t in np.linspace(0, duration, 1000))
+    out, t = [], 0.0
+    while True:
+        t += rng.exponential(1.0 / r_max)
+        if t >= duration:
+            return out
+        if rng.random() * r_max <= rate_fn(t):
+            out.append(t)
+
+
+def rate_fn_for(task: str, a):
+    """--rate-a for the victim; for B, --rate-b, from --ramp-at a linear ramp
+    over --ramp-s s to --rate-b-max, then held."""
+    if task != a.surging:
+        return lambda t: a.rate_a
+
+    def f(t: float) -> float:
+        if t < a.ramp_at:
+            return a.rate_b
+        if a.ramp_s <= 0 or t >= a.ramp_at + a.ramp_s:
+            return a.rate_b_max
+        return a.rate_b + (a.rate_b_max - a.rate_b) * (t - a.ramp_at) / a.ramp_s
+    return f
+
+
+class StatsPoller:
+    """Polls Control("stats") on every server every period_s, in a thread
+    while the senders run, so it goes on when no request completes.
+    Rows: {"t": s after t0, "round": k, "url": ..., **stats}."""
+
+    def __init__(self, urls, t0: float, period_s: float = 0.5):
+        import threading
+        self.urls, self.t0, self.period_s = sorted(set(urls)), t0, period_s
+        self.rows: list = []
+        self._stop = threading.Event()
+        self._th = threading.Thread(target=self._loop, name="stats", daemon=True)
+
+    def _loop(self) -> None:
+        import grpc
+        from device.proto import edge_runtime_pb2 as pb, edge_runtime_pb2_grpc as pbg
+        stubs = {u: pbg.EdgeRuntimeStub(grpc.insecure_channel(u)) for u in self.urls}
+        req = pb.ControlRequest(command="stats", payload_json="")
+        k, nxt = 0, time.time()
+        while not self._stop.is_set():
+            for u, stub in stubs.items():
+                try:
+                    r = stub.Control(req, timeout=2.0)
+                    self.rows.append({"t": round(time.time() - self.t0, 3), "round": k,
+                                      "url": u, **json.loads(r.logger_summary)})
+                except Exception:
+                    pass                # server down or busy: no sample
+            k += 1
+            nxt += self.period_s
+            self._stop.wait(max(0.0, nxt - time.time()))
+
+    def __enter__(self):
+        self._th.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._stop.set()
+        self._th.join(timeout=5)
 
 
 def parse_urls(spec: str) -> dict:
@@ -158,7 +228,7 @@ async def run_mode(a, task_urls: dict, pb, sizes: dict, times: dict, side: dict)
             if any(n == 0 for n in done.values()):
                 raise RuntimeError(f"warm-up: an app was served nothing: {done}")
         t0 = time.time() + 1.0
-        with VIS.StatsPoller(set(task_urls.values()), t0, a.stats_period) as poller:
+        with StatsPoller(set(task_urls.values()), t0, a.stats_period) as poller:
             print(f"[Run] {a.mode}: {a.duration:.0f} s", flush=True)
             rows = await send_all(a, clients, pb, sizes, times, t0)
         return rows, poller.rows
@@ -225,9 +295,9 @@ def main() -> int:
     pb = LLM.PromptBuilder(a.tokenizer or LLM.TOKENIZERS.get(a.backbone, a.backbone), a.max_prompt)
     print(f"[Prompt] chat template adds {pb.overhead} tokens", flush=True)
     pool = LLM.load_service(a.service, a.max_prompt, a.max_output)
-    times = {a.surging: VIS.poisson_times(a.seed + 1, a.duration, VIS.rate_fn_for(a.surging, a))}
+    times = {a.surging: poisson_times(a.seed + 1, a.duration, rate_fn_for(a.surging, a))}
     if a.victim_conc <= 0:
-        times[a.victim] = VIS.poisson_times(a.seed, a.duration, lambda t: a.rate_a)
+        times[a.victim] = poisson_times(a.seed, a.duration, lambda t: a.rate_a)
     n_victim = len(times.get(a.victim, [])) or 100_000
     sizes = {a.victim: LLM.draw_sizes(pool, n_victim, a.seed),
              a.surging: LLM.draw_sizes(pool, len(times[a.surging]), a.seed + 1)}
