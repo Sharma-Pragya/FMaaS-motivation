@@ -20,6 +20,13 @@ BB_FIELDS = ("t", "allocated_mb", "reserved_mb", "device_used_mb", "device_total
 # waiting on the CPU.
 TASK_FIELDS = ("t", "allocated_mb", "reserved_mb", "slots_total", "slots_used",
                "slot_mb", "overflow_n")
+# LLM backbones in process mode: one array, written by the backbone process
+# (device/llm_loop.py's kv_snapshot): a head with the engine's memory layout,
+# then KV_LANE_FIELDS per lane. kv_allow_mb < 0: the lane's task has no KV
+# budget. kv_source: an index into KV_SOURCES.
+KV_HEAD_FIELDS = ("t", "weights_mb", "kv_pool_mb", "kv_bytes_per_token", "kv_block", "kv_source")
+KV_LANE_FIELDS = ("kv_allow_mb", "kv_reserved_mb", "kv_held_mb", "kv_n", "kv_queued_n")
+KV_SOURCES = ("", "v1", "v0", "estimate")
 
 
 def cuda_mem(dev) -> dict:
@@ -84,4 +91,43 @@ def task_mem_mb(spec: str | None, task: str | None) -> float | None:
 def read_array(arr, fields: tuple) -> dict:
     out = {f: arr[k] for k, f in enumerate(fields)}
     out["age_s"] = time.time() - out.pop("t") if out.get("t") else None
+    return out
+
+
+def new_kv_array(ctx, n_lanes: int):
+    """The KV array (KV_HEAD_FIELDS, then KV_LANE_FIELDS per lane; one writer)."""
+    return ctx.Array("d", len(KV_HEAD_FIELDS) + n_lanes * len(KV_LANE_FIELDS), lock=False)
+
+
+def write_kv(arr, head: dict, lanes: dict) -> None:
+    """head: KV_HEAD_FIELDS without "t" (kv_source as a string); lanes: lane ->
+    KV_LANE_FIELDS (kv_allow_mb None = no budget). Lanes not given get zeros."""
+    h, w = len(KV_HEAD_FIELDS), len(KV_LANE_FIELDS)
+    for k, f in enumerate(KV_HEAD_FIELDS[1:], start=1):
+        v = head.get(f, 0.0)
+        if f == "kv_source":
+            v = KV_SOURCES.index(v) if v in KV_SOURCES else 0
+        arr[k] = float(v or 0.0)
+    for lane in range((len(arr) - h) // w):
+        vals = lanes.get(lane, {})
+        for k, f in enumerate(KV_LANE_FIELDS):
+            v = vals.get(f, 0.0)
+            if f == "kv_allow_mb" and v is None:
+                v = -1.0
+            arr[h + lane * w + k] = float(v or 0.0)
+    arr[0] = time.time()
+
+
+def read_kv_head(arr) -> dict:
+    out = read_array(arr, KV_HEAD_FIELDS)
+    k = int(out.get("kv_source") or 0)
+    out["kv_source"] = KV_SOURCES[k] if 0 <= k < len(KV_SOURCES) else ""
+    return out
+
+
+def read_kv_lane(arr, lane: int) -> dict:
+    h, w = len(KV_HEAD_FIELDS), len(KV_LANE_FIELDS)
+    out = {f: arr[h + lane * w + k] for k, f in enumerate(KV_LANE_FIELDS)}
+    if out["kv_allow_mb"] < 0:
+        out["kv_allow_mb"] = None
     return out

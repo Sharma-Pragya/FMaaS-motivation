@@ -17,6 +17,29 @@ That puts admission and charging in our hands at every step:
             output token comes out of its prompt pass and counts with the
             prompt. Finished requests are handed to on_done.
 
+Per-app KV budgets (process mode with --task-mem-mb; backbone_proc.py sets
+kv_allow): an app's requests may reserve at most kv_allow[app] bytes of KV.
+A request reserves its prompt plus its longest output (whole blocks) when it
+enters the engine and frees it when it finishes or is aborted, so what it
+reserves covers all the KV it can ever hold. admit() offers the policy only
+the apps whose next request fits in what is left of their budget, one
+request at a time; an app at its budget waits, the others go on. Since the
+budgets add up to no more than vLLM's KV pool (backbone_proc.py checks),
+vLLM never runs out of KV for them. An app at its budget is left out of the
+policy's queues while it waits, so a policy that lifts a returning app (VTC,
+token STFQ / BFQ start tags) treats it as an app that was idle: it cannot
+save up credit while its own budget holds it back. Without budgets
+(kv_allow None, the default) admission is as before.
+
+KV per app for Control("stats") (kv_snapshot, kv_source): refreshed every
+KV_SNAPSHOT_S once kv_stats is set (by the stats reader in shared mode,
+with budgets on in process mode). "held" is read from vLLM's scheduler when
+it is in this process (runtime.llm_kv_held_tokens: a preempted request holds
+none); else ("estimate", e.g. V1 with its EngineCore in its own process) it
+is prompt + tokens so far of each request that got a token in one of the
+engine's last two steps with outputs (a request waiting in vLLM or
+preempted gets none).
+
 The loop does not own a thread. Shared mode runs it in a thread of its own
 (runtime.VLLMRuntime); process mode runs it as the backbone process's main
 loop (backbone_proc.py), fed from the lanes' slots. Requests are
@@ -56,13 +79,15 @@ from collections import defaultdict
 # A request the engine stops reporting for this many consecutive steps while
 # it has nothing unfinished is lost (should not happen): fail it, don't hang.
 _LOST_AFTER_STEPS = 200
+MB = 2 ** 20
+KV_SNAPSHOT_S = 0.25     # kv_snapshot refresh period, when kv_stats is on
 
 
 class LLMStepLoop:
 
     def __init__(self, runtime, policy, queues, max_running: int, queue_k: int,
                  prompt_of, on_done, on_error, name: str = "LLMStepLoop",
-                 image_of=None):
+                 image_of=None, kv_allow: dict | None = None):
         """
         runtime    VLLMRuntime loaded with engine="step" (llm_add, llm_step, ...)
         policy     a scheduler.py policy; on_step or on_decode is called if it has one
@@ -71,6 +96,9 @@ class LLMStepLoop:
         on_done    (env, token_ids, admit_ns, end_ns) for a finished request
         on_error   (envs, why) for requests that failed
         image_of   env -> the request's image (VLM backbones), or None
+        kv_allow   task -> bytes of KV its requests may reserve (the caller
+                   may add and remove tasks as they come and go; a task not
+                   in it has no budget), or None: no budgets at all
         """
         self.image_of = image_of
         self.runtime = runtime
@@ -89,8 +117,18 @@ class LLMStepLoop:
         # per-request count of prompt tokens already scheduled in prior chunks.
         self._token_budget: int | None = None
         self._tokens_pre_done: dict[str, int] = {}
+        # Per-app KV budgets (module docstring).
+        self.kv_allow = kv_allow
+        self.kv_reserved: dict = defaultdict(int)  # task -> bytes its requests in the engine reserve
+        self._kv_of: dict = {}                     # engine request id -> (task, bytes reserved)
+        self.kv_stats = kv_allow is not None
+        self.kv_snapshot: dict = {}                # task -> {n, held_mb, queued_n[, reserved_mb]}
+        self.kv_source = ""
+        self._kv_snap_t = 0.0
+        self._out_steps = 0                        # steps that returned outputs (kv_stats only)
+        self._tok_step: dict = {}                  # engine request id -> last such step it got a token
         print(f"[{name}] policy={type(policy).__name__} max_running={self.max_running} "
-              f"queue_k={self.queue_k}")
+              f"queue_k={self.queue_k}" + (" kv_budgets=on" if kv_allow is not None else ""))
         # Step log (see the module docstring); off unless FMVISOR_STEP_LOG is set.
         self._log = None
         self._log_t0 = time.perf_counter()
@@ -117,31 +155,149 @@ class LLMStepLoop:
     # -- one iteration ---------------------------------------------------------
 
     def admit(self) -> None:
-        """Top the engine up to max_running + queue_k, in policy order."""
+        """Top the engine up to max_running + queue_k, in policy order. With
+        per-app KV budgets, only within them (_admit_within_kv)."""
         room = self.max_running + self.queue_k - self.runtime.llm_num_unfinished()
+        if self.kv_allow is not None:
+            self._admit_within_kv(room)
+            return
         while room > 0 and self.queues.pending_count() > 0:
             picked = self.queues.select_batch(self.policy, room)
             if not picked:
                 return
             for env in picked:
-                rid = f"r{self._next_id}"
-                self._next_id += 1
-                try:
-                    ids = self.prompt_of(env)
-                    # Per-request output length, if the request carries one.
-                    extra = {}
-                    if getattr(env, "max_new_tokens", None):
-                        extra["max_new_tokens"] = env.max_new_tokens
-                    if self.image_of is not None:
-                        self.runtime.llm_add(rid, ids, env.task, image=self.image_of(env), **extra)
-                    else:
-                        self.runtime.llm_add(rid, ids, env.task, **extra)
-                except Exception as exc:
-                    self.on_error([env], f"admit_error: {str(exc)[:200]}")
-                    continue
-                self._running[rid] = [env, time.time_ns(), 0]
-                self._admitted += 1
+                self._add(env)
             room -= len(picked)
+
+    def _add(self, env):
+        """Hand one request to the engine; its engine request id, or None if
+        adding it failed (it is failed then)."""
+        rid = f"r{self._next_id}"
+        self._next_id += 1
+        try:
+            ids = self.prompt_of(env)
+            # Per-request output length, if the request carries one.
+            extra = {}
+            if getattr(env, "max_new_tokens", None):
+                extra["max_new_tokens"] = env.max_new_tokens
+            if self.image_of is not None:
+                self.runtime.llm_add(rid, ids, env.task, image=self.image_of(env), **extra)
+            else:
+                self.runtime.llm_add(rid, ids, env.task, **extra)
+        except Exception as exc:
+            self.on_error([env], f"admit_error: {str(exc)[:200]}")
+            return None
+        self._running[rid] = [env, time.time_ns(), 0]
+        self._admitted += 1
+        return rid
+
+    # -- per-app KV budgets (module docstring) ----------------------------------
+
+    def kv_need(self, env) -> int:
+        """Bytes of KV a request can hold at most: its prompt plus its longest
+        output (its own max_new_tokens, at most the server's; else the
+        server's), in whole blocks."""
+        per_token, block = self.runtime.kv_layout
+        block = block or 16
+        cap = self.runtime.max_new_tokens
+        n_out = getattr(env, "max_new_tokens", None) or 0
+        n_out = min(n_out, cap) if n_out > 0 else cap
+        tokens = (getattr(env, "n_prompt", 0) or 0) + n_out
+        return -(-tokens // block) * block * per_token
+
+    def _kv_fitting_queues(self) -> dict:
+        """The tasks' queues whose next request fits in what is left of the
+        task's KV budget (a task without one always fits). A request larger
+        than its task's whole budget never fits: it fails here."""
+        fit = {}
+        for task, q in list(self.queues._queues.items()):
+            while q:
+                allow = self.kv_allow.get(task)
+                if allow is None:
+                    fit[task] = q
+                    break
+                need = self.kv_need(q[0])
+                if need > allow:
+                    self.on_error([q.popleft()], f"kv_too_large: needs {need / MB:.0f} MB "
+                                                 f"of KV, over the app's {allow / MB:.0f} MB")
+                    continue
+                if self.kv_reserved.get(task, 0) + need <= allow:
+                    fit[task] = q
+                break
+        return fit
+
+    def _admit_within_kv(self, room: int) -> None:
+        """admit() with budgets: one request at a time (an app may stop
+        fitting after one), from the apps whose next request fits."""
+        while room > 0:
+            fit = self._kv_fitting_queues()
+            if not fit:
+                return
+            picked = self.policy.select(fit, 1)
+            if not picked:
+                return
+            env = picked[0]
+            need = self.kv_need(env)
+            rid = self._add(env)
+            if rid is not None:
+                self._kv_of[rid] = (env.task, need)
+                self.kv_reserved[env.task] += need
+            room -= 1
+
+    def _kv_release(self, rid: str) -> None:
+        """A request left the engine: free what it reserved (no-op without budgets)."""
+        self._tok_step.pop(rid, None)
+        got = self._kv_of.pop(rid, None)
+        if got is not None:
+            task, need = got
+            self.kv_reserved[task] -= need
+            if self.kv_reserved[task] <= 0:
+                del self.kv_reserved[task]
+
+    def maybe_snapshot(self) -> None:
+        """Refresh kv_snapshot if kv_stats is on and KV_SNAPSHOT_S has passed.
+        Called by run_once / step, and by an idle caller (process mode)."""
+        if not self.kv_stats:
+            return
+        now = time.perf_counter()
+        if now - self._kv_snap_t < KV_SNAPSHOT_S:
+            return
+        self._kv_snap_t = now
+        try:
+            self._take_kv_snapshot()
+        except Exception as exc:          # stats only: never stop serving for them
+            print(f"[{self.name}] KV snapshot failed, stats off: {exc}")
+            self.kv_stats = False
+
+    def _take_kv_snapshot(self) -> None:
+        per_token, block = self.runtime.kv_layout
+        block = block or 16
+        held, source = None, ""
+        if self._running:
+            held, source = self.runtime.llm_kv_held_tokens()
+        if held is None:
+            # Estimate: a request that got a token in one of the engine's last
+            # two steps with outputs is running and holds its prompt and its
+            # tokens so far; one that got none is waiting in vLLM or was
+            # preempted (no KV). Its prompt's KV before its first token is
+            # left out.
+            last = self._out_steps - 1
+            held = {rid: (getattr(e[0], "n_prompt", 0) or 0) + e[2]
+                    for rid, e in self._running.items()
+                    if e[2] > 0 and self._tok_step.get(rid, -9) >= last}
+            source = "estimate" if self._running else self.kv_source
+        snap = {task: {"n": 0, "held_mb": 0.0, "queued_n": len(q)}
+                for task, q in list(self.queues._queues.items())}
+        for rid, e in list(self._running.items()):
+            d = snap.setdefault(e[0].task, {"n": 0, "held_mb": 0.0, "queued_n": 0})
+            d["n"] += 1
+            tok = held.get(rid, 0)
+            if tok > 0:
+                d["held_mb"] += -(-tok // block) * block * per_token / MB
+        for task, b in list(self.kv_reserved.items()):
+            snap.setdefault(task, {"n": 0, "held_mb": 0.0, "queued_n": 0})["reserved_mb"] = b / MB
+        self.kv_snapshot = snap
+        self.kv_source = source
 
     def step(self) -> None:
         """One engine step, if anything is in flight."""
@@ -179,6 +335,9 @@ class LLMStepLoop:
         prompted2 = defaultdict(int)   # their squared lengths (step log)
         context = defaultdict(int)     # summed context of the decode tokens per task (c_kv)
         n_decoding = 0
+        track = self.kv_stats and bool(outs)
+        if track:
+            self._out_steps += 1
         for o in outs:
             entry = self._running.get(o.request_id)
             if entry is None:
@@ -186,6 +345,8 @@ class LLMStepLoop:
             env, admit_ns, seen = entry
             ids = o.outputs[0].token_ids
             n = len(ids)
+            if track and n > seen:
+                self._tok_step[o.request_id] = self._out_steps
             if seen == 0 and n > 0:
                 # Its prompt ran (its last chunk did, under chunked prefill:
                 # the whole prompt is counted in this step).
@@ -202,6 +363,7 @@ class LLMStepLoop:
             entry[2] = n
             if o.finished:
                 del self._running[o.request_id]
+                self._kv_release(o.request_id)
                 self.on_done(env, list(ids), admit_ns, end_ns)
         # Token BFQ charges the whole pass (on_step: prompt and output tokens);
         # VTC / token STFQ charge output tokens (on_decode, b = requests that
@@ -224,6 +386,8 @@ class LLMStepLoop:
             self._idle_steps += 1
             if self._idle_steps >= _LOST_AFTER_STEPS:
                 envs = [e[0] for e in self._running.values()]
+                for rid in list(self._running):
+                    self._kv_release(rid)
                 self._running.clear()
                 self._idle_steps = 0
                 self.on_error(envs, "lost_in_engine")
@@ -316,6 +480,7 @@ class LLMStepLoop:
 
     def run_once(self) -> bool:
         """admit + step. Returns False if there was nothing to do."""
+        self.maybe_snapshot()
         if not self.has_work():
             return False
         self.admit()
@@ -333,6 +498,8 @@ class LLMStepLoop:
                 self.runtime.llm_abort(rids)
             except Exception as exc:
                 print(f"[{self.name}] abort error: {exc}")
+        for rid in rids:
+            self._kv_release(rid)
         return [self._running.pop(rid)[0] for rid in rids]
 
     def fail_all(self, why: str) -> None:

@@ -16,6 +16,13 @@ Owns:
         feat[N, *feat_shape] features, written here, read by the task
     N = config.slots_per_task. Slot j of a lane holds one request from input
     to features; it belongs to the task until the task sends it again.
+  - LLM backbones with --task-mem-mb: each task's budget covers its pool AND
+    its KV cache. Its pool keeps --slots-per-task slots (they hold token ids,
+    KB each); the rest of the budget is its KV allowance, which llm_loop.py
+    enforces when it admits requests. Set when the task's pool is made (its
+    first request), refused if the allowances of the tasks with pools would
+    add up to more than vLLM's KV pool. (Vision backbones: the budget is all
+    pool, as many slots as fit.)
 
 Messages on sched_q[i] (task i -> here):
     ("alloc", x_shape, x_dtype, m_shape, m_dtype)  first request of the task:
@@ -83,6 +90,7 @@ def backbone_proc_main(
     ctrl_reply_q,              # backbone_proc → isolated_app (control replies)
     run_stop,                  # set when the server stops
     stats_arr=None,            # shared array for Control("stats") (device.memstats)
+    kv_arr=None,               # LLM: per-lane KV numbers for Control("stats") (memstats KV_*)
 ):
     import os
 
@@ -151,6 +159,9 @@ def backbone_proc_main(
     executor = make_executor(config, device, logger, stream_ctx, sync_stream, bb_stream)
     # Called with a lane being dropped (the LLM loop aborts its requests).
     drop_hooks: list = []
+    # LLM with --task-mem-mb: task -> bytes of KV its requests may reserve
+    # (llm_loop.py), set as pools are made. None: no KV budgets.
+    kv_allow = {} if (config.task_mem_mb and executor.kind == "continuous") else None
 
     # -----------------------------------------------------------------------
     # Lanes and pools
@@ -172,30 +183,66 @@ def backbone_proc_main(
             pools[i] = None
         for hook in drop_hooks:
             hook(i)
+        # Its KV allowance goes back, unless another lane still carries the task.
+        if kv_allow is not None and task not in task_of:
+            kv_allow.pop(task, None)
         print(f"[BackboneProc] Dropped lane {i} (task={task}): {why}")
 
     def feature_spec(x_shape, x_dtype, m_shape, m_dtype):
         """(shape, dtype) of one request's output slot (executors.py)."""
         return executor.output_spec(x_shape, x_dtype, m_shape, m_dtype)
 
-    def pool_slots(task, key, f_shape, f_dtype) -> int:
-        """Slots in task's pool: --slots-per-task, or as many as fit in its
-        --task-mem-mb budget (one slot = one request's input + mask + features)."""
-        budget = task_mem_mb(config.task_mem_mb, task)
-        if budget is None:
-            return n_slots
-
+    def slot_bytes(key, f_shape, f_dtype) -> int:
+        """One slot: one request's input + mask + features."""
         def nbytes(shape, dtype):
             return math.prod(shape) * torch.empty((), dtype=dtype).element_size()
 
         slot_b = nbytes(key[0], key[1]) + nbytes(f_shape, f_dtype)
         if key[2] is not None:
             slot_b += nbytes(key[2], key[3])
+        return slot_b
+
+    def pool_slots(task, key, f_shape, f_dtype) -> int:
+        """Slots in task's pool: --slots-per-task, or as many as fit in its
+        --task-mem-mb budget. LLM backbones with budgets: --slots-per-task
+        (the budget's rest is KV, kv_allowance)."""
+        budget = task_mem_mb(config.task_mem_mb, task)
+        if budget is None or kv_allow is not None:
+            return n_slots
+        slot_b = slot_bytes(key, f_shape, f_dtype)
         n_i = int(budget * 2**20 // slot_b)
         if n_i < 1:
             raise RuntimeError(f"task_mem_mb {budget:g} MB is below one slot "
                                f"({slot_b / 2**20:.2f} MB)")
         return n_i
+
+    def kv_allowance(task, pool_bytes: int):
+        """An LLM task's KV allowance in bytes: its --task-mem-mb budget less
+        its pool; None if the task has no budget. Raises if it cannot be
+        kept: KV size per token unknown, nothing left for KV, or the
+        allowances of the tasks with pools would exceed vLLM's KV pool."""
+        budget = task_mem_mb(config.task_mem_mb, task)
+        if budget is None:
+            print(f"[BackboneProc] WARNING: task={task} has no --task-mem-mb budget: its KV "
+                  f"is not limited, so no other task's KV allowance is guaranteed")
+            return None
+        if not executor.runtime.kv_layout[0]:
+            raise RuntimeError("this vLLM does not expose its KV size per token: "
+                               "--task-mem-mb cannot budget the KV cache")
+        allow = int(budget * 2**20) - pool_bytes
+        if allow <= 0:
+            raise RuntimeError(f"task_mem_mb {budget:g} MB leaves no KV: its pool "
+                               f"takes {pool_bytes / 2**20:.1f} MB")
+        pool = executor.runtime.kv_cache_bytes
+        others = sum(b for t, b in kv_allow.items() if t != task)
+        if pool and others + allow > pool:
+            raise RuntimeError(f"KV allowances exceed vLLM's KV pool: {task} "
+                               f"{allow / 2**20:.0f} MB + the others' {others / 2**20:.0f} MB "
+                               f"> {pool / 2**20:.0f} MB")
+        if not pool:
+            print("[BackboneProc] WARNING: vLLM's KV pool size is unknown: cannot check "
+                  "that the KV allowances fit in it")
+        return allow
 
     def alloc_pool(i: int, x_shape, x_dtype, m_shape, m_dtype) -> None:
         """Allocate (or reuse) lane i's pool and lend it to the task."""
@@ -206,6 +253,8 @@ def backbone_proc_main(
         key = (tuple(x_shape), x_dtype, tuple(m_shape) if m_shape is not None else None, m_dtype)
         f_shape, f_dtype = feature_spec(*key)
         n_i = pool_slots(task_of[i], key, f_shape, f_dtype)
+        allow = (kv_allowance(task_of[i], n_i * slot_bytes(key, f_shape, f_dtype))
+                 if kv_allow is not None else None)
         spares = spare_pools.get(key)
         pool = None
         if spares:
@@ -226,11 +275,14 @@ def backbone_proc_main(
                 "feat": torch.empty((n_i, *f_shape), dtype=f_dtype, device=dev),
             }
         pools[i] = pool
+        if allow is not None:
+            kv_allow[task_of[i]] = allow
         done_qs[i].put(("pool", pool["x"], pool["mask"], pool["feat"]))
         mb = sum(t.numel() * t.element_size() for t in (pool["x"], pool["mask"], pool["feat"])
                  if t is not None) / 2**20
         print(f"[BackboneProc] Lane {i} (task={task_of[i]}) pool: {pool['n']} slots, "
-              f"x{tuple(pool['x'].shape[1:])} feat{f_shape}, {mb:.1f} MB")
+              f"x{tuple(pool['x'].shape[1:])} feat{f_shape}, {mb:.1f} MB"
+              + (f"; KV allowance {allow / 2**20:.0f} MB" if allow is not None else ""))
 
     def handle_lane_msg(i: int, msg) -> None:
         kind = msg[0]
@@ -448,6 +500,42 @@ def backbone_proc_main(
     # LLM loop (executor.kind == "continuous"): llm_loop.py, fed from slots
     # -----------------------------------------------------------------------
 
+    def start_kv_writer(llm) -> None:
+        """Write the engine's memory layout and each lane's KV numbers
+        (llm.kv_snapshot, kv_allow) into kv_arr every memstats.PERIOD_S, for
+        Control("stats"). Reads attributes only, never the engine: the loop
+        thread owns it (on V1 the KV pool size is an RPC, read once at load)."""
+        import threading
+        from device import memstats
+
+        def loop() -> None:
+            mb = 2 ** 20
+            while not run_stop.is_set():
+                try:
+                    rt = executor.runtime
+                    per_token, block = rt.kv_layout
+                    head = {"weights_mb": (rt.model_weights_bytes or 0) / mb,
+                            "kv_pool_mb": (getattr(rt, "_kv_cache_bytes", None) or 0) / mb,
+                            "kv_bytes_per_token": per_token, "kv_block": block,
+                            "kv_source": llm.kv_source}
+                    snap = llm.kv_snapshot
+                    lanes = {}
+                    for i, task in enumerate(list(task_of)):
+                        if task is None:
+                            continue
+                        d = snap.get(task, {})
+                        allow = kv_allow.get(task) if kv_allow is not None else None
+                        lanes[i] = {"kv_allow_mb": allow / mb if allow is not None else None,
+                                    "kv_reserved_mb": d.get("reserved_mb", 0.0),
+                                    "kv_held_mb": d.get("held_mb", 0.0),
+                                    "kv_n": d.get("n", 0), "kv_queued_n": d.get("queued_n", 0)}
+                    memstats.write_kv(kv_arr, head, lanes)
+                except Exception:
+                    pass
+                time.sleep(memstats.PERIOD_S)
+
+        threading.Thread(target=loop, name="kvstats", daemon=True).start()
+
     def run_llm_loop() -> None:
         from device.llm_loop import LLMStepLoop
         from device.server import EdgeRuntimeApplication
@@ -487,9 +575,11 @@ def backbone_proc_main(
                           max_running=EdgeRuntimeApplication._llm_max_running(config),
                           queue_k=config.llm_queue_k, prompt_of=prompt_of,
                           on_done=on_done, on_error=on_error, name="BackboneProc:LLM",
-                          image_of=image_of)
+                          image_of=image_of, kv_allow=kv_allow)
         # A dropped lane's in-flight requests leave the engine (KV freed).
         drop_hooks.append(lambda i: llm.abort_where(lambda env: env.req_id[0] == i))
+        if kv_arr is not None:
+            start_kv_writer(llm)
 
         with (torch.cuda.stream(bb_stream) if executor.runtime._cuda_stream is not None
               else nullcontext()):
@@ -502,6 +592,7 @@ def backbone_proc_main(
                     if task_of[i] is not None and dyings[i].is_set():
                         drop_lane(i, "task process failed")
                 if not llm.has_work():
+                    llm.maybe_snapshot()
                     time.sleep(0.0002)
                     continue
                 if not executor.loaded:
@@ -563,7 +654,8 @@ def backbone_proc_main(
 # ---------------------------------------------------------------------------
 
 def start_backbone_process(ctx, config, device: str, sched_qs: list, done_qs: list,
-                           dyings: list, ctrl_q, ctrl_reply_q, run_stop, stats_arr=None):
+                           dyings: list, ctrl_q, ctrl_reply_q, run_stop, stats_arr=None,
+                           kv_arr=None):
     # vLLM V1 with its EngineCore in a separate process starts that process
     # from here, and a daemon may not have children. Not a daemon then;
     # IsolatedApp.stop() still joins it and kills it if it hangs.
@@ -573,7 +665,7 @@ def start_backbone_process(ctx, config, device: str, sched_qs: list, done_qs: li
     p = ctx.Process(
         target=backbone_proc_main,
         args=(config, device, sched_qs, done_qs, dyings, ctrl_q, ctrl_reply_q, run_stop,
-              stats_arr),
+              stats_arr, kv_arr),
         daemon=not spawns_engine_core,
         name="backbone_proc",
     )

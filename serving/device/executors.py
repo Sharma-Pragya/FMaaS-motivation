@@ -42,6 +42,10 @@ class PyTorchExecutor:
         from device.model_loader import _build_pipeline
         self.pipeline = _build_pipeline(backbone, self.device, self.logger,
                                         model_config=payload.get("model_config"))
+        # Inference behaviour for BatchNorm / Dropout, as the shared-mode
+        # loader does (model_loader._set_eval_mode). Without it BatchNorm
+        # backbones (e.g. PaPaGei) fail on a batch of 1 and Dropout stays on.
+        self.pipeline.set_eval_mode()
 
     def swap(self, backbone: str, payload: dict) -> None:
         import torch

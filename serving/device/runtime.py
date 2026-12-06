@@ -667,6 +667,62 @@ class VLLMRuntime(BaseRuntime):
             self._kv_cache_bytes = self._read_vllm_kv_cache_bytes()
         return self._kv_cache_bytes
 
+    def _read_kv_layout(self) -> tuple:
+        """(KV bytes per token, block size in tokens) of the loaded engine, from
+        its configs (no RPC, so V1 with the EngineCore in its own process
+        too): 2 (K and V) x layers x KV heads x head size x bytes per value
+        (the cache dtype; the model's when "auto"). (0, 0) if this vLLM's
+        configs have moved."""
+        try:
+            import torch
+            engine = self._llm_engine()
+            vc = getattr(engine, "vllm_config", None)
+            mc = getattr(engine, "model_config", None) or vc.model_config
+            pc = getattr(engine, "parallel_config", None) or vc.parallel_config
+            cc = getattr(engine, "cache_config", None) or vc.cache_config
+            if str(getattr(cc, "cache_dtype", "auto")).startswith("fp8"):
+                elem = 1
+            else:
+                elem = torch.tensor([], dtype=mc.dtype).element_size()
+            per_token = (2 * mc.get_num_layers(pc) * mc.get_num_kv_heads(pc)
+                         * mc.get_head_size() * elem)
+            return int(per_token), int(getattr(cc, "block_size", None) or 16)
+        except Exception:
+            return 0, 0
+
+    @property
+    def kv_layout(self) -> tuple:
+        """(KV bytes per token, block size in tokens), read at load; (0, 0)
+        before load or if unknown. Read by device/llm_loop.py's per-app KV
+        budgets (--task-mem-mb) and by Control("stats")."""
+        return getattr(self, "_kv_layout", None) or (0, 0)
+
+    def llm_kv_held_tokens(self):
+        """({request id: tokens it has KV for}, source) for the requests vLLM
+        is running now, read from vLLM's scheduler: a preempted request is
+        not running and holds no KV. source "v1" (V1 with its EngineCore in
+        this process, VLLM_ENABLE_V1_MULTIPROCESSING=0: Request.
+        num_computed_tokens) or "v0" (the sequences' lengths). (None, "") if
+        the scheduler is not in this process (V1 with multiprocessing) or
+        its internals have moved. Call from the thread that steps the engine."""
+        engine = self._llm_engine()
+        try:
+            sched = engine.engine_core.engine_core.scheduler      # V1, in process
+            return {r.request_id: int(r.num_computed_tokens) for r in list(sched.running)}, "v1"
+        except AttributeError:
+            pass
+        except Exception:
+            return None, ""
+        try:
+            scheds = engine.scheduler if isinstance(engine.scheduler, list) else [engine.scheduler]
+            out = {}
+            for s in scheds:                                       # V0
+                for sg in list(s.running):
+                    out[sg.request_id] = sum(seq.get_len() for seq in sg.get_seqs())
+            return out, "v0"
+        except Exception:
+            return None, ""
+
     def load(self, backbone: str, decoders: list, device: str = None,
              model_config: dict | None = None) -> Logger:
         import os as _os
@@ -747,6 +803,10 @@ class VLLMRuntime(BaseRuntime):
         self.model_weights_bytes = self._read_vllm_weights_bytes()
         self._kv_cache_bytes = None
         _ = self.kv_cache_bytes
+        self._kv_layout = self._read_kv_layout()
+        print(f"[VLLMRuntime] memory: weights {self.model_weights_bytes / 2**20:.0f} MB, "
+              f"KV pool {self._kv_cache_bytes / 2**20:.0f} MB, KV {self._kv_layout[0]} B/token, "
+              f"block {self._kv_layout[1]} tokens")
         return op_log
 
     def swap_backbone(self, backbone: str, decoders: list) -> Logger:

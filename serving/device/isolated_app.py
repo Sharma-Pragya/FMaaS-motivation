@@ -63,6 +63,8 @@ class IsolatedRuntimeApplication:
         # Memory numbers each process writes for Control("stats") (memstats).
         self._bb_stats = memstats.new_array(ctx, memstats.BB_FIELDS)
         self._lane_stats = [memstats.new_array(ctx, memstats.TASK_FIELDS) for _ in range(k)]
+        # LLM backbones: engine memory layout and per-lane KV (the backbone writes it).
+        self._kv_stats = memstats.new_kv_array(ctx, k)
         self._next_lane = 0
 
         # Process handles
@@ -121,7 +123,7 @@ class IsolatedRuntimeApplication:
         self._backbone_proc = start_backbone_process(
             self._ctx, self.config, self._device, self._sched_qs, self._done_qs,
             self._dyings, self._ctrl_q, self._bb_ctrl_reply_q, self._run_stop,
-            stats_arr=self._bb_stats,
+            stats_arr=self._bb_stats, kv_arr=self._kv_stats,
         )
 
         self._monitor_thread = threading.Thread(
@@ -275,12 +277,19 @@ class IsolatedRuntimeApplication:
         """Control("stats"): the numbers the backbone and task processes write
         (memstats). Device used/total come from the backbone process. A task's
         pool lives in the backbone process; slots_used x slot_mb of it holds
-        the task's requests."""
+        the task's requests. LLM backbones add "llm" (the engine's weights,
+        KV pool, KV bytes per token and block, and where "held" comes from)
+        and per task kv_* (memstats.KV_LANE_FIELDS: its KV allowance, KV
+        reserved / held by its requests in the engine, those requests, and
+        its requests waiting for the engine)."""
         bb = memstats.read_array(self._bb_stats, memstats.BB_FIELDS)
         out = {"mode": "process", "time_ns": time.time_ns(),
                "device_used_mb": bb.pop("device_used_mb"),
                "device_total_mb": bb.pop("device_total_mb"),
                "backbone": bb, "tasks": {}}
+        llm = self._model_category in ("llm", "vlm")
+        if llm:
+            out["llm"] = memstats.read_kv_head(self._kv_stats)
         for lane, task in list(self._lane_task.items()):
             if lane in self._dead_lanes:
                 continue
@@ -290,6 +299,8 @@ class IsolatedRuntimeApplication:
             st["budget_mb"] = memstats.task_mem_mb(self.config.task_mem_mb, task)
             with self._futures_lock:
                 st["open_n"] = self._open.get(task, 0)
+            if llm:
+                st.update(memstats.read_kv_lane(self._kv_stats, lane))
             out["tasks"][task] = st
         return out
 

@@ -505,6 +505,23 @@ class EdgeRuntimeApplication:
             head = q[0] if n else None
             per = getattr(getattr(head, "x", None), "nbytes", 0) or 0
             out["tasks"][task] = {"queued_n": n, "queued_mb": n * per / MB}
+        # vLLM step driver: the engine's memory layout, and per task the KV its
+        # requests hold (llm_loop.py kv_snapshot, refreshed by the loop thread
+        # once asked for here; the first call turns it on).
+        step = getattr(self.runtime, "_step", None) if self.runtime_type == "vllm" else None
+        if step:
+            loop = step["loop"]
+            loop.kv_stats = True
+            rt = self.runtime
+            per_token, block = rt.kv_layout
+            out["llm"] = {"weights_mb": (rt.model_weights_bytes or 0) / MB,
+                          "kv_pool_mb": (getattr(rt, "_kv_cache_bytes", None) or 0) / MB,
+                          "kv_bytes_per_token": per_token, "kv_block": block,
+                          "kv_source": loop.kv_source}
+            for task, d in list(loop.kv_snapshot.items()):
+                out["tasks"][task] = {"queued_n": d.get("queued_n", 0),
+                                      "kv_held_mb": d.get("held_mb", 0.0),
+                                      "kv_n": d.get("n", 0)}
         return out
 
     async def control(self, command: str, payload_json: str) -> dict:
