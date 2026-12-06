@@ -4,20 +4,23 @@
     (a) The victim's KV cache over time: the KV its requests hold in the
         engine (Control("stats") tasks[victim].kv_held_mb, polled every
         0.5 s from the victim's server; device/llm_loop.py kv_snapshot).
-        The time B ramps up is shaded.
-    (b) The GPU's memory per system, stacked: model weights, runtime, KV
-        cache, in GB, medians over the run:
+        The time the noisy task B ramps up is shaded and labelled with its
+        rates ("Noisy Task <rate-b> → <rate-b-max> rps").
+    (b) The GPU's memory per system, one vertical stacked bar each: model
+        weights, runtime, KV cache (bottom to top), in GB, medians over the run:
           weights   Σ over servers of llm.weights_mb (Partitioned: one copy
                     per engine)
           KV cache  Σ over servers of llm.kv_pool_mb, the pool vLLM made at
-                    startup (FMvisor: split at the apps' KV allowances;
-                    Partitioned: at the engines)
+                    startup (the table prints FMvisor's per-app allowances)
           runtime   the rest of the memory in use: device used − weights − KV
                     (CUDA contexts, activations, CUDA graphs, vLLM's buffers;
                     FMvisor: also the task processes and the slot pools)
-        The axis ends at the GPU's memory. "Device used" is per GPU or MIG
-        slice: servers on the same one (CUDA_VISIBLE_DEVICES) count once,
-        slices add up (the table prints each system's used and total).
+        Partitioned's weights are labelled (2×): one copy per engine. The
+        dotted line is the GPU's memory; the gap above a bar is unused (vLLM
+        takes --gpu-memory-utilization of it).
+        "Device used" is per GPU or MIG slice: servers on the same one
+        (CUDA_VISIBLE_DEVICES) count once, slices add up (the table prints
+        each system's used and total).
 Also printed: the numbers behind both panels, the victim's and B's
 completions and latency before and during B's surge, request statuses per
 app, and which servers stopped answering.
@@ -62,6 +65,24 @@ SEG_LABELS = {"weights": "Weights", "runtime": "Runtime", "kv": "KV cache"}
 GB = 1024.0
 # A server gone (it exits on a CUDA OOM): the stream broke or the task is down.
 CRASH_CODES = ("UNAVAILABLE", "INTERNAL", "STREAM_ENDED", "task_down", "backbone_down")
+
+
+def nice_axis(hi: float, nbins: tuple = (4, 5, 6, 7)) -> np.ndarray:
+    """Ticks from 0 whose last one is >= hi, so the axis can end on a number.
+    Of the tick counts in nbins, the one whose last tick is closest above hi
+    (least empty room past the data); ties go to fewer ticks."""
+    from matplotlib.ticker import MaxNLocator
+    hi = hi if hi > 0 else 1.0
+    best = None
+    for n in nbins:
+        ticks = MaxNLocator(nbins=n, steps=[1, 2, 2.5, 3, 5, 6, 10]).tick_values(0, hi)
+        ticks = ticks[ticks >= 0]
+        while ticks[-1] < hi - 1e-9:             # MaxNLocator may stop short of hi
+            ticks = np.append(ticks, ticks[-1] + (ticks[1] - ticks[0]))
+        ticks = ticks[: int(np.searchsorted(ticks, hi - 1e-9)) + 1]
+        if best is None or ticks[-1] < best[-1] - 1e-9:
+            best = ticks
+    return best
 
 
 def style(m: str, n: int) -> dict:
@@ -119,8 +140,8 @@ def _median(rows: list, key) -> float | None:
 
 
 def layout(stats: list, s: dict) -> dict | None:
-    """Panel (b)'s numbers for one run, in GB: the segments in bar order
-    [(kind, GB)], weights / runtime / kv / used / total, engines, sources."""
+    """Panel (b)'s numbers for one run, in GB: weights / runtime / kv / used /
+    total, engines, and per server its numbers and sources."""
     urls = sorted(set(s["task_urls"].values()), key=lambda u: sorted(
         t for t, x in s["task_urls"].items() if x == u))           # victim's server first
     per_url, groups = {}, {}
@@ -149,18 +170,6 @@ def layout(stats: list, s: dict) -> dict | None:
            "total": sum(g["total"] for g in groups.values()) / GB,
            "engines": len(per_url), "per_url": per_url}
     out["runtime"] = max(0.0, out["used"] - out["weights"] - out["kv"])
-    segs = [("weights", d["weights"] / GB) for d in per_url.values()]
-    segs.append(("runtime", out["runtime"]))
-    for d in per_url.values():
-        allow = [v for v in d["allow"].values() if v is not None and v > 0]
-        if allow and sum(allow) <= d["kv"] * 1.001:
-            # FMvisor: each app's KV allowance, then what no app may use
-            segs += [("kv", v / GB) for v in allow]
-            if d["kv"] - sum(allow) > 1e-6:
-                segs.append(("kv", (d["kv"] - sum(allow)) / GB))
-        else:
-            segs.append(("kv", d["kv"] / GB))
-    out["segments"] = segs
     return out
 
 
@@ -197,7 +206,7 @@ def main() -> None:
 
     apply_paper_style()
     fig = plt.figure(figsize=figure_size(1.0, 0.5))
-    gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.2])
+    gs = fig.add_gridspec(1, 2, width_ratios=[1.0, 1.15])
     ax, bx = fig.add_subplot(gs[0, 0]), fig.add_subplot(gs[0, 1])
 
     # (a) The victim's KV cache.
@@ -215,40 +224,51 @@ def main() -> None:
         res[m] = {"s": s, "t": t, "y": y, "tb": tb, "yb": yb, "ev": ev,
                   "layout": layout(stats, s)}
     ax.axvspan(ramp, ramp + ramp_s, color=EVENT, alpha=0.08, lw=0)
-    ax.text(ramp + ramp_s + 0.01 * dur, top * 1.22, "B surges", color=EVENT, fontsize=5.5, va="top")
-    ax.set_xlim(0, dur)
-    ax.set_ylim(0, top * 1.25 or 1.0)
+    noisy = (f"Noisy Task {s0['rate_b']:g} → {s0['rate_b_max']:g} rps"
+             if "rate_b" in s0 and "rate_b_max" in s0 else "Noisy Task surges")
+    # Both axes end on a tick (the y one with room above the curves for the label).
+    xt, yt = nice_axis(dur), nice_axis(top * 1.25)
+    ax.set_xticks(xt)
+    ax.set_xlim(0, xt[-1])
+    ax.set_yticks(yt)
+    ax.set_ylim(0, yt[-1])
+    ax.text(ramp + ramp_s + 0.01 * xt[-1], yt[-1] * 0.97, noisy, color=EVENT, fontsize=5.5, va="top")
     ax.yaxis.grid(True)
     ax.set_axisbelow(True)
-    ax.set_ylabel("Victim's KV cache (GB)")
+    ax.set_ylabel("Memory (GB)")
     ax.set_xlabel("Time (s)\n(a) Victim's KV cache")
 
-    # (b) GPU memory: weights | runtime | KV cache.
-    order = [m for m in ("fmvisor", "shared", "partitioned") if m in modes]   # bottom -> top
-    bh, xmax = 0.55, 0.0
-    for yi, m in enumerate(order):
+    # (b) GPU memory, one stacked bar per system: weights, runtime, KV cache
+    # (bottom to top).
+    bw, gpu = 0.6, 0.0
+    for xi, m in enumerate(modes):
         lay = res[m]["layout"]
         if lay is None:
-            bx.text(0.5, yi, "no memory numbers", fontsize=5.5, va="center", color=INK)
+            bx.text(xi, 1.0, "no memory\nnumbers", fontsize=5.5, ha="center", color=INK)
             continue
-        left = 0.0
-        for kind, w in lay["segments"]:
-            bx.barh(yi, w, bh, left=left, color=SEG_COLORS[kind], lw=0.4, edgecolor="white")
-            left += w
-        two = f" ({lay['engines']}×)" if lay["engines"] > 1 else ""
-        if lay["weights"] > 0.12 * max(lay["total"], 1e-9):
-            bx.text(lay["weights"] / 2, yi, f"{lay['weights']:.1f}{two}", ha="center", va="center",
-                    fontsize=5.5, color="white")
-        bx.text(lay["weights"] + lay["runtime"] + lay["kv"] / 2, yi, f"{lay['kv']:.1f}",
-                ha="center", va="center", fontsize=5.5, color="black")
-        xmax = max(xmax, lay["total"], left)
-    bx.set_yticks(range(len(order)), [LABELS[m] for m in order])
-    bx.tick_params(axis="y", length=0)
-    bx.set_ylim(-0.5, len(order) + 0.3)          # room for the segment legend
-    bx.set_xlim(0, xmax or 1.0)                  # the axis ends at the GPU's memory
-    bx.xaxis.grid(True)
+        bottom = 0.0
+        for kind in ("weights", "runtime", "kv"):
+            bx.bar(xi, lay[kind], bw, bottom=bottom, color=SEG_COLORS[kind], lw=0.4, edgecolor="white")
+            bottom += lay[kind]
+        two = f"\n({lay['engines']}×)" if lay["engines"] > 1 else ""
+        bx.text(xi, lay["weights"] / 2, f"{lay['weights']:.1f}{two}", ha="center", va="center",
+                fontsize=5.5, color="white", linespacing=0.9)
+        bx.text(xi, lay["weights"] + lay["runtime"] + lay["kv"] / 2, f"{lay['kv']:.1f}",
+                ha="center", va="center", fontsize=5.5)
+        gpu = max(gpu, lay["total"])
+    if gpu > 0:                                  # what the GPU has; above the bars: unused
+        bx.axhline(gpu, color=INK, lw=0.5, ls=":")
+        bx.text(-0.45, gpu, "GPU", color=INK, fontsize=5.5, ha="left", va="bottom")
+    bx.set_xticks(range(len(modes)), [LABELS[m] for m in modes])
+    bx.tick_params(axis="x", length=0)
+    bx.set_xlim(-0.5, len(modes) - 0.5)
+    bt = nice_axis((gpu or 1.0) * 1.25, nbins=(4, 5))  # room for the segment legend; ends on a tick
+    bx.set_yticks(bt)
+    bx.set_ylim(0, bt[-1])
+    bx.yaxis.grid(True)
     bx.set_axisbelow(True)
-    bx.set_xlabel("Memory (GB)\n(b) GPU memory")
+    bx.set_ylabel("Memory (GB)")
+    bx.set_xlabel(" \n(b) GPU memory")
     bx.legend(handles=[Patch(facecolor=SEG_COLORS[k], lw=0, label=SEG_LABELS[k]) for k in SEG_COLORS],
               loc="upper center", ncol=3, fontsize=5.5, frameon=False, handlelength=1.0,
               columnspacing=0.8, handletextpad=0.3, borderaxespad=0.1)
