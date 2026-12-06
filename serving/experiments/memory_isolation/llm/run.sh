@@ -140,7 +140,7 @@ echo "================================================================"
 PIDS=(); PORTS=(); LOGS=()
 
 stop_servers() {
-    local pid deadline
+    local pid deadline port     # local: bash functions see their callers' locals
     for pid in "${PIDS[@]:-}"; do [[ -n "$pid" ]] && kill "$pid" 2>/dev/null || true; done
     deadline=$((SECONDS + 30))
     for pid in "${PIDS[@]:-}"; do

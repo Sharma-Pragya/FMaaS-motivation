@@ -184,6 +184,8 @@ def main() -> None:
                     help="lo,hi s: window during the surge (default: the last 60 s)")
     a = ap.parse_args()
 
+    if not (a.exp_dir / "summary.jsonl").exists():
+        sys.exit(f"no runs in {a.exp_dir} (no summary.jsonl)")
     summ = latest_summaries(a.exp_dir / "summary.jsonl")
     modes = [m for m in MODES if m in summ and (a.exp_dir / f"mem_{m}.jsonl").exists()]
     if not modes:
