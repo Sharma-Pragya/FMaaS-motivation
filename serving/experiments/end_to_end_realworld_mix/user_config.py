@@ -139,6 +139,9 @@ experiment = {
     'max_batch_size':        32,
     'isolation_mode':        'shared',
     'warmup_gap':            2.0,
+    # Closed-loop burst on every (task, device) before the trace starts, to
+    # heat GPU clocks and caches; sharing_benefit runs the same 15 s.
+    'warmup_burst_secs':     15.0,
     'max_model_len':         256,
     'batch_mode':            'fixedpoint',
 
@@ -160,7 +163,35 @@ timeline = {
     'initial_active_secs': 1.0,
 }
 
+# Placement plans built by deployments/generate.py: one {plan}.json and
+# {plan}_slots.json per entry. These are not what run.py runs: see `arms`.
 conditions = ['fmaas','no_sharing']
+
+# Serving arms (run.py --condition). Each arm runs one placement plan from
+# `conditions` and forces these device-server settings onto every deployment
+# in it, as the arms of sharing_benefit/tpc/run.sh are set:
+#   shared   one process per backbone with all its tasks inside, FIFO,
+#            each task's head on its own thread + CUDA stream.
+#   fmvisor  one backbone process, each task's decoder in its own process
+#            (own CUDA context), STFQ. Process mode ignores worker_mode and
+#            staging; they are set as sharing_benefit sets them.
+# Both run the FMaaS placement, so they differ only in the server settings.
+arms = {
+    'shared': {
+        'plan':             'fmaas',
+        'isolation_mode':   'shared',
+        'scheduler_policy': 'fifo',
+        'worker_mode':      'threaded',
+        'staging':          'gpu',
+    },
+    'fmvisor': {
+        'plan':             'fmaas',
+        'isolation_mode':   'process',
+        'scheduler_policy': 'stfq',
+        'worker_mode':      'inline',
+        'staging':          'gpu',
+    },
+}
 
 
 def mix_label(mix: dict) -> str:

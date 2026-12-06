@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """End-to-end real-world (mix) experiment runner.
 
-Runs a single (mix, condition) scenario. The mix is identified by its label
+Runs a single (mix, arm) scenario. The mix is identified by its label
 (e.g. mix_L8_M8_H8), matching the directory produced by
-experiments.end_to_end_realworld_mix.deployments.generate.
+experiments.end_to_end_realworld_mix.deployments.generate. The arm
+(--condition, an entry of user_config.arms) picks the placement plan to run
+and the device-server settings forced onto every deployment in it.
 
 Usage (from serving/):
     python -m experiments.end_to_end_realworld_mix.run \
-        --mix-label mix_L8_M8_H8 --condition fmaas \
-        --output-dir experiments/end_to_end_realworld_mix/results/mix_L8_M8_H8/fmaas
+        --mix-label mix_L8_M8_H8 --condition fmvisor \
+        --output-dir experiments/end_to_end_realworld_mix/results/mix_L8_M8_H8/fmvisor
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
+import csv
 import json
 import os
 import sys
@@ -66,6 +69,42 @@ def _apply_runtime_defaults(plan: dict, task_rps: Dict[str, float]) -> None:
                 tentry["total_requested_workload"] = rate
 
 
+def _apply_arm_settings(plan: dict, arm: dict) -> None:
+    """Force the arm's device-server settings onto every deployment.
+
+    Assigned, not defaulted: generate.py writes scheduler_policy and
+    worker_mode into each deployment, and those must not win.
+    """
+    settings = {k: v for k, v in arm.items() if k != "plan"}
+    for site in plan.get("sites", []):
+        for dep in site.get("deployments", []):
+            dep.update(settings)
+
+
+def _count_failures(output_dir: str, trace: list) -> dict:
+    """Per task: requests in the trace vs requests in the latency CSV.
+
+    TraceRunner writes only successful requests to the CSV and drops the rest
+    (RPC errors, non-ok status such as queue_full), so the difference is the
+    number that failed.
+    """
+    sent: Counter = Counter(r["task"] for r in trace)
+    ok: Counter = Counter()
+    csv_path = os.path.join(output_dir, "request_latency_results.csv")
+    if os.path.isfile(csv_path):
+        with open(csv_path, newline="") as f:
+            for row in csv.DictReader(f):
+                ok[row["task"]] += 1
+    per_task = {t: {"sent": n, "ok": ok[t], "failed": n - ok[t]}
+                for t, n in sorted(sent.items())}
+    return {
+        "sent":     sum(sent.values()),
+        "ok":       sum(ok[t] for t in sent),
+        "failed":   sum(v["failed"] for v in per_task.values()),
+        "per_task": per_task,
+    }
+
+
 def _mirror_synthetic_tasks(task_meta: Dict[str, str]) -> None:
     max_seed = max((t.get("seed", 0) for t in cfg.tasks.values()), default=0)
     for synth, base in task_meta.items():
@@ -79,8 +118,8 @@ def _mirror_synthetic_tasks(task_meta: Dict[str, str]) -> None:
         cfg.tasks[synth] = entry
 
 
-def _placed_tasks(condition: str, slots: list) -> set:
-    if condition == "fmaas":
+def _placed_tasks(plan_name: str, slots: list) -> set:
+    if plan_name == "fmaas":
         return {t["task"] for s in slots for t in s["tasks"]}
     return {s["task"] for s in slots}
 
@@ -89,7 +128,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="End-to-end real-world (mix) runner")
     parser.add_argument("--mix-label", required=True,
                         help="Scenario directory label, e.g. mix_L8_M8_H8")
-    parser.add_argument("--condition",  required=True, choices=cfg.conditions)
+    parser.add_argument("--condition",  required=True, choices=sorted(cfg.arms),
+                        help="Serving arm, an entry of user_config.arms")
     parser.add_argument("--output-dir", required=True)
     parser.add_argument("--duration",   type=float, default=None)
     args = parser.parse_args()
@@ -97,10 +137,12 @@ def main() -> int:
     exp        = cfg.experiment
     duration   = float(args.duration or exp["duration"])
     warmup_gap = float(exp.get("warmup_gap", 2.0))
+    arm        = cfg.arms[args.condition]
+    plan_name  = arm["plan"]
 
     scenario_dir = DEPLOYMENTS_DIR / args.mix_label
-    plan         = _load_json(scenario_dir / f"{args.condition}.json")
-    slots        = _load_json(scenario_dir / f"{args.condition}_slots.json")
+    plan         = _load_json(scenario_dir / f"{plan_name}.json")
+    slots        = _load_json(scenario_dir / f"{plan_name}_slots.json")
     task_meta    = _load_json(scenario_dir / "task_meta.json")
     full_trace   = _load_json(scenario_dir / "trace.json")
     task_rps     = _load_json(scenario_dir / "task_rps.json")
@@ -108,14 +150,15 @@ def main() -> int:
 
     _mirror_synthetic_tasks(task_meta)
 
-    placed = _placed_tasks(args.condition, slots)
+    placed = _placed_tasks(plan_name, slots)
     rejected = sorted(set(task_meta) - placed)
     if rejected:
-        print(f"[Runner] {len(rejected)} tasks not placed by {args.condition}: "
+        print(f"[Runner] {len(rejected)} tasks not placed by {plan_name}: "
               f"{rejected}")
     full_trace = [r for r in full_trace if r["task"] in placed]
 
     _apply_runtime_defaults(plan, task_rps)
+    _apply_arm_settings(plan, arm)
 
     output_dir = os.path.abspath(args.output_dir)
     os.makedirs(output_dir, exist_ok=True)
@@ -131,12 +174,14 @@ def main() -> int:
             "placed_tasks":  sorted(placed),
             "rejected":      rejected,
             "condition":     args.condition,
+            "plan":          plan_name,
+            "arm":           arm,
             "duration":      duration,
             "task_rps":      task_rps,
             "experiment":    dict(exp),
         }, f, indent=2, default=str)
 
-    print(f"[Runner] {args.mix_label}  condition={args.condition}  "
+    print(f"[Runner] {args.mix_label}  condition={args.condition}  plan={plan_name}  "
           f"placed={len(placed)}  rejected={len(rejected)}  "
           f"trace={len(full_trace)} reqs")
 
@@ -149,7 +194,10 @@ def main() -> int:
     runner   = None
     try:
         site_mgr.deploy(plan, output_dir)
-        runner = TraceRunner(site_mgr.live_plan, init_trace, output_dir)
+        runner = TraceRunner(
+            site_mgr.live_plan, init_trace, output_dir,
+            warmup_burst_secs=float(exp.get("warmup_burst_secs", 0.0)),
+        )
 
         async def _go():
             await runner.warmup()
@@ -174,6 +222,11 @@ def main() -> int:
                 except Exception:
                     pass
             runner.save_results()
+            failures = _count_failures(output_dir, init_trace)
+            with open(os.path.join(output_dir, "request_failures.json"), "w") as f:
+                json.dump(failures, f, indent=2)
+            print(f"[Runner] Requests: {failures['ok']} ok / {failures['sent']} sent "
+                  f"({failures['failed']} failed)")
         site_mgr.cleanup()
 
     print(f"[Runner] Done. Results in {output_dir}")

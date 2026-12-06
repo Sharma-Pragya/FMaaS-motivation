@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# Sweep all (mix, condition) scenarios for the end-to-end real-world (mix)
-# experiment.
+# Sweep all (mix, arm) scenarios for the end-to-end real-world (mix)
+# experiment. Arms are the entries of user_config.arms; each runs one of the
+# placement plans generate.py builds (user_config.conditions).
 #
 # Usage (from serving/):
 #   bash experiments/end_to_end_realworld_mix/run.sh
 #
 # Restrict the sweep:
 #   MIX_LABELS="mix_L8_M8_H8"  bash experiments/end_to_end_realworld_mix/run.sh
-#   CONDITIONS="fmaas"          bash experiments/end_to_end_realworld_mix/run.sh
+#   CONDITIONS="fmvisor"       bash experiments/end_to_end_realworld_mix/run.sh
 #   FORCE_RERUN=1              bash experiments/end_to_end_realworld_mix/run.sh
+#   SKIP_GENERATE=1            bash experiments/end_to_end_realworld_mix/run.sh
+#     (run the plans already in deployments/ instead of regenerating them)
 
 set -euo pipefail
 
@@ -30,23 +33,27 @@ if [ -z "${MIX_LABELS+x}" ]; then
 fi
 
 if [ -z "${CONDITIONS+x}" ]; then
-    CONDITIONS="$(_py "print(' '.join(uc.conditions))")"
+    CONDITIONS="$(_py "print(' '.join(uc.arms))")"
 fi
 
-# ── Preprocess MAF days if needed ─────────────────────────────────────────────
-MAF_N_DAYS="$(_py "print(int(uc.experiment.get('maf_n_days', 1)))")"
-MAF_NPZ_DIR="$SERVING_DIR/traces/azurefunctions/preprocessed"
-for d in $(seq 1 "$MAF_N_DAYS"); do
-    npz="$MAF_NPZ_DIR/hashowner_day$(printf '%02d' "$d").npz"
-    if [ ! -f "$npz" ]; then
-        echo "[run.sh] Preprocessing MAF day $d..."
-        python -m traces.maf_preprocess "$d"
-    fi
-done
+if [ "${SKIP_GENERATE:-0}" = "1" ]; then
+    echo "[run.sh] SKIP_GENERATE=1: using the plans already in deployments/"
+else
+    # ── Preprocess MAF days if needed ─────────────────────────────────────────
+    MAF_N_DAYS="$(_py "print(int(uc.experiment.get('maf_n_days', 1)))")"
+    MAF_NPZ_DIR="$SERVING_DIR/traces/azurefunctions/preprocessed"
+    for d in $(seq 1 "$MAF_N_DAYS"); do
+        npz="$MAF_NPZ_DIR/hashowner_day$(printf '%02d' "$d").npz"
+        if [ ! -f "$npz" ]; then
+            echo "[run.sh] Preprocessing MAF day $d..."
+            python -m traces.maf_preprocess "$d"
+        fi
+    done
 
-echo "[run.sh] Generating deployment plans..."
-python -m experiments.end_to_end_realworld_mix.deployments.generate \
-    > experiments/end_to_end_realworld_mix/deployments/deployment.log
+    echo "[run.sh] Generating deployment plans..."
+    python -m experiments.end_to_end_realworld_mix.deployments.generate \
+        > experiments/end_to_end_realworld_mix/deployments/deployment.log
+fi
 
 for label in $MIX_LABELS; do
     for cond in $CONDITIONS; do
@@ -64,20 +71,21 @@ for label in $MIX_LABELS; do
         fi
 
         scenario_dir="$SCRIPT_DIR/deployments/${label}"
-        if ! python - "$scenario_dir" "$cond" <<'PY'
+        plan="$(_py "print(uc.arms['$cond']['plan'])")"
+        if ! python - "$scenario_dir" "$plan" <<'PY'
 import json, sys
 from pathlib import Path
-scenario_dir, cond = Path(sys.argv[1]), sys.argv[2]
+scenario_dir, plan = Path(sys.argv[1]), sys.argv[2]
 task_meta = json.loads((scenario_dir / "task_meta.json").read_text())
-slots     = json.loads((scenario_dir / f"{cond}_slots.json").read_text())
-if cond == "fmaas":
+slots     = json.loads((scenario_dir / f"{plan}_slots.json").read_text())
+if plan == "fmaas":
     placed = {t["task"] for s in slots for t in s["tasks"]}
 else:
     placed = {s["task"] for s in slots}
 rejected = sorted(set(task_meta) - placed)
 if rejected:
     print(f"[run.sh] SKIP: {len(rejected)}/{len(task_meta)} tasks not placed "
-          f"by {cond} for {scenario_dir.name}: {rejected}")
+          f"by {plan} for {scenario_dir.name}: {rejected}")
     sys.exit(1)
 PY
         then
