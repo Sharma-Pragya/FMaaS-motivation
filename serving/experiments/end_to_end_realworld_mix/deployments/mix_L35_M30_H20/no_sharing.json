@@ -4,7 +4,7 @@
       "id": "site1",
       "deployments": [
         {
-          "device": "172.31.40.38:8000",
+          "device": "172.31.47.203:8000",
           "device_name": "device1",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -27,7 +27,7 @@
           }
         },
         {
-          "device": "172.31.40.38:8010",
+          "device": "172.31.47.203:8010",
           "device_name": "device1",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -50,7 +50,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8000",
+          "device": "172.31.32.138:8000",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -73,7 +73,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8010",
+          "device": "172.31.32.138:8010",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -96,7 +96,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8000",
+          "device": "172.31.38.27:8000",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -119,7 +119,7 @@
           }
         },
         {
-          "device": "172.31.40.38:8020",
+          "device": "172.31.47.203:8020",
           "device_name": "device1",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -142,7 +142,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8020",
+          "device": "172.31.32.138:8020",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -165,7 +165,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8010",
+          "device": "172.31.38.27:8010",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -188,7 +188,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8020",
+          "device": "172.31.38.27:8020",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -211,7 +211,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8000",
+          "device": "172.31.33.90:8000",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -234,7 +234,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8010",
+          "device": "172.31.33.90:8010",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -257,7 +257,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8020",
+          "device": "172.31.33.90:8020",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -280,7 +280,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8030",
+          "device": "172.31.33.90:8030",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -303,7 +303,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8000",
+          "device": "172.31.46.139:8000",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -326,7 +326,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8040",
+          "device": "172.31.33.90:8040",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -349,7 +349,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8010",
+          "device": "172.31.46.139:8010",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "papageis",
@@ -372,7 +372,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8020",
+          "device": "172.31.46.139:8020",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -395,7 +395,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8030",
+          "device": "172.31.46.139:8030",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -418,7 +418,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8040",
+          "device": "172.31.46.139:8040",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -441,7 +441,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8000",
+          "device": "172.31.42.138:8000",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -464,7 +464,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8010",
+          "device": "172.31.42.138:8010",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -487,7 +487,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8020",
+          "device": "172.31.42.138:8020",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -510,7 +510,7 @@
           }
         },
         {
-          "device": "172.31.34.179:8000",
+          "device": "172.31.41.139:8000",
           "device_name": "device7",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -533,7 +533,7 @@
           }
         },
         {
-          "device": "172.31.34.179:8010",
+          "device": "172.31.41.139:8010",
           "device_name": "device7",
           "device_type": "TESLA T4",
           "backbone": "dinobase",
@@ -556,7 +556,7 @@
           }
         },
         {
-          "device": "172.31.34.179:8020",
+          "device": "172.31.41.139:8020",
           "device_name": "device7",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -579,7 +579,7 @@
           }
         },
         {
-          "device": "172.31.34.179:8030",
+          "device": "172.31.41.139:8030",
           "device_name": "device7",
           "device_type": "TESLA T4",
           "backbone": "dinobase",
@@ -602,7 +602,7 @@
           }
         },
         {
-          "device": "172.31.34.179:8040",
+          "device": "172.31.41.139:8040",
           "device_name": "device7",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -625,7 +625,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8000",
+          "device": "172.31.35.157:8000",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -648,7 +648,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8050",
+          "device": "172.31.46.139:8050",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -671,7 +671,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8010",
+          "device": "172.31.35.157:8010",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -694,7 +694,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8030",
+          "device": "172.31.38.27:8030",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -717,7 +717,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8020",
+          "device": "172.31.35.157:8020",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinbase",
@@ -740,7 +740,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8030",
+          "device": "172.31.35.157:8030",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinbase",
@@ -763,7 +763,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8040",
+          "device": "172.31.35.157:8040",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -786,7 +786,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8050",
+          "device": "172.31.35.157:8050",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -809,7 +809,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8060",
+          "device": "172.31.35.157:8060",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -832,7 +832,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8070",
+          "device": "172.31.35.157:8070",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -855,7 +855,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8000",
+          "device": "172.31.32.167:8000",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -878,7 +878,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8010",
+          "device": "172.31.32.167:8010",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -901,7 +901,7 @@
           }
         },
         {
-          "device": "172.31.36.225:8080",
+          "device": "172.31.35.157:8080",
           "device_name": "device8",
           "device_type": "TESLA T4",
           "backbone": "swinlarge",
@@ -924,7 +924,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8050",
+          "device": "172.31.33.90:8050",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "momentbase",
@@ -947,7 +947,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8020",
+          "device": "172.31.32.167:8020",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -970,7 +970,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8030",
+          "device": "172.31.32.167:8030",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -993,7 +993,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8040",
+          "device": "172.31.32.167:8040",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -1016,7 +1016,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8040",
+          "device": "172.31.38.27:8040",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "momentbase",
@@ -1039,7 +1039,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8030",
+          "device": "172.31.32.138:8030",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "momentlarge",
@@ -1062,7 +1062,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8030",
+          "device": "172.31.42.138:8030",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "dinobase",
@@ -1085,7 +1085,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8050",
+          "device": "172.31.32.167:8050",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "dinobase",
@@ -1108,7 +1108,7 @@
           }
         },
         {
-          "device": "172.31.44.130:8060",
+          "device": "172.31.32.167:8060",
           "device_name": "device9",
           "device_type": "TESLA T4",
           "backbone": "dinolarge",
@@ -1131,7 +1131,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8000",
+          "device": "172.31.34.37:8000",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinbase",
@@ -1154,7 +1154,7 @@
           }
         },
         {
-          "device": "172.31.40.38:8030",
+          "device": "172.31.47.203:8030",
           "device_name": "device1",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1177,7 +1177,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8040",
+          "device": "172.31.42.138:8040",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1200,7 +1200,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8010",
+          "device": "172.31.34.37:8010",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -1223,7 +1223,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8020",
+          "device": "172.31.34.37:8020",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -1246,7 +1246,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8030",
+          "device": "172.31.34.37:8030",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1269,7 +1269,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8040",
+          "device": "172.31.34.37:8040",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -1292,7 +1292,7 @@
           }
         },
         {
-          "device": "172.31.39.15:8050",
+          "device": "172.31.38.27:8050",
           "device_name": "device3",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -1315,7 +1315,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8050",
+          "device": "172.31.34.37:8050",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -1338,7 +1338,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8060",
+          "device": "172.31.34.37:8060",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1361,7 +1361,7 @@
           }
         },
         {
-          "device": "172.31.46.11:8060",
+          "device": "172.31.33.90:8060",
           "device_name": "device4",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -1384,7 +1384,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8050",
+          "device": "172.31.42.138:8050",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1407,7 +1407,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8070",
+          "device": "172.31.34.37:8070",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -1430,7 +1430,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8060",
+          "device": "172.31.46.139:8060",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1453,7 +1453,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8040",
+          "device": "172.31.32.138:8040",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -1476,7 +1476,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8080",
+          "device": "172.31.34.37:8080",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageissvri",
@@ -1499,7 +1499,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8090",
+          "device": "172.31.34.37:8090",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -1522,7 +1522,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8100",
+          "device": "172.31.34.37:8100",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -1545,7 +1545,7 @@
           }
         },
         {
-          "device": "172.31.40.38:8040",
+          "device": "172.31.47.203:8040",
           "device_name": "device1",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1568,7 +1568,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8110",
+          "device": "172.31.34.37:8110",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -1591,7 +1591,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8120",
+          "device": "172.31.34.37:8120",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "momentsmall",
@@ -1614,7 +1614,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8130",
+          "device": "172.31.34.37:8130",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageip",
@@ -1637,7 +1637,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8140",
+          "device": "172.31.34.37:8140",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -1660,7 +1660,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8150",
+          "device": "172.31.34.37:8150",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageis",
@@ -1683,7 +1683,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8160",
+          "device": "172.31.34.37:8160",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageis",
@@ -1706,7 +1706,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8170",
+          "device": "172.31.34.37:8170",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1729,7 +1729,7 @@
           }
         },
         {
-          "device": "172.31.35.65:8070",
+          "device": "172.31.46.139:8070",
           "device_name": "device5",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1752,7 +1752,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8180",
+          "device": "172.31.34.37:8180",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swintiny",
@@ -1775,7 +1775,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8190",
+          "device": "172.31.34.37:8190",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1798,7 +1798,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8200",
+          "device": "172.31.34.37:8200",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1821,7 +1821,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8210",
+          "device": "172.31.34.37:8210",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1844,7 +1844,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8220",
+          "device": "172.31.34.37:8220",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "papageis",
@@ -1867,7 +1867,7 @@
           }
         },
         {
-          "device": "172.31.32.69:8060",
+          "device": "172.31.42.138:8060",
           "device_name": "device6",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1890,7 +1890,7 @@
           }
         },
         {
-          "device": "172.31.34.115:8050",
+          "device": "172.31.32.138:8050",
           "device_name": "device2",
           "device_type": "TESLA T4",
           "backbone": "dinosmall",
@@ -1913,7 +1913,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8230",
+          "device": "172.31.34.37:8230",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",
@@ -1936,7 +1936,7 @@
           }
         },
         {
-          "device": "172.31.33.84:8240",
+          "device": "172.31.34.37:8240",
           "device_name": "device10",
           "device_type": "TESLA T4",
           "backbone": "swinsmall",

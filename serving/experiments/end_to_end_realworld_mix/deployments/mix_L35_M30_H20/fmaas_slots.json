@@ -2,7 +2,7 @@
   {
     "backbone": "dinosmall",
     "device_name": "device1",
-    "device_url": "172.31.40.38:8000",
+    "device_url": "172.31.47.203:8000",
     "tasks": [
       {
         "task": "vocseg__app15",
@@ -142,7 +142,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.40.38:8000",
+      "device": "172.31.47.203:8000",
       "device_name": "device1",
       "device_type": "TESLA T4",
       "backbone": "dinosmall",
@@ -156,7 +156,7 @@
   {
     "backbone": "papageissvri",
     "device_name": "device2",
-    "device_url": "172.31.34.115:8000",
+    "device_url": "172.31.32.138:8000",
     "tasks": [
       {
         "task": "etth1fore__app4",
@@ -279,7 +279,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.34.115:8000",
+      "device": "172.31.32.138:8000",
       "device_name": "device2",
       "device_type": "TESLA T4",
       "backbone": "papageissvri",
@@ -293,7 +293,7 @@
   {
     "backbone": "papageip",
     "device_name": "device3",
-    "device_url": "172.31.39.15:8000",
+    "device_url": "172.31.38.27:8000",
     "tasks": [
       {
         "task": "sysbp__app8",
@@ -348,7 +348,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.39.15:8000",
+      "device": "172.31.38.27:8000",
       "device_name": "device3",
       "device_type": "TESLA T4",
       "backbone": "papageip",
@@ -362,7 +362,7 @@
   {
     "backbone": "swintiny",
     "device_name": "device4",
-    "device_url": "172.31.46.11:8000",
+    "device_url": "172.31.33.90:8000",
     "tasks": [
       {
         "task": "imgclass10__app12",
@@ -468,7 +468,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.46.11:8000",
+      "device": "172.31.33.90:8000",
       "device_name": "device4",
       "device_type": "TESLA T4",
       "backbone": "swintiny",
@@ -482,7 +482,7 @@
   {
     "backbone": "momentsmall",
     "device_name": "device5",
-    "device_url": "172.31.35.65:8000",
+    "device_url": "172.31.46.139:8000",
     "tasks": [
       {
         "task": "gestureclass__app6",
@@ -605,7 +605,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.35.65:8000",
+      "device": "172.31.46.139:8000",
       "device_name": "device5",
       "device_type": "TESLA T4",
       "backbone": "momentsmall",
@@ -619,7 +619,7 @@
   {
     "backbone": "papageip",
     "device_name": "device6",
-    "device_url": "172.31.32.69:8000",
+    "device_url": "172.31.42.138:8000",
     "tasks": [
       {
         "task": "sysbp__app5",
@@ -725,7 +725,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.32.69:8000",
+      "device": "172.31.42.138:8000",
       "device_name": "device6",
       "device_type": "TESLA T4",
       "backbone": "papageip",
@@ -739,7 +739,7 @@
   {
     "backbone": "papageis",
     "device_name": "device7",
-    "device_url": "172.31.34.179:8000",
+    "device_url": "172.31.41.139:8000",
     "tasks": [
       {
         "task": "diasbp__app3",
@@ -811,7 +811,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.34.179:8000",
+      "device": "172.31.41.139:8000",
       "device_name": "device7",
       "device_type": "TESLA T4",
       "backbone": "papageis",
@@ -825,7 +825,7 @@
   {
     "backbone": "swinlarge",
     "device_name": "device8",
-    "device_url": "172.31.36.225:8000",
+    "device_url": "172.31.35.157:8000",
     "tasks": [
       {
         "task": "eurosatclass__app3",
@@ -931,7 +931,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.36.225:8000",
+      "device": "172.31.35.157:8000",
       "device_name": "device8",
       "device_type": "TESLA T4",
       "backbone": "swinlarge",
@@ -945,7 +945,7 @@
   {
     "backbone": "dinolarge",
     "device_name": "device9",
-    "device_url": "172.31.44.130:8000",
+    "device_url": "172.31.32.167:8000",
     "tasks": [
       {
         "task": "nyudepth__app5",
@@ -983,7 +983,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.44.130:8000",
+      "device": "172.31.32.167:8000",
       "device_name": "device9",
       "device_type": "TESLA T4",
       "backbone": "dinolarge",
@@ -997,7 +997,7 @@
   {
     "backbone": "dinobase",
     "device_name": "device10",
-    "device_url": "172.31.33.84:8000",
+    "device_url": "172.31.34.37:8000",
     "tasks": [
       {
         "task": "vocseg__app12",
@@ -1069,7 +1069,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.33.84:8000",
+      "device": "172.31.34.37:8000",
       "device_name": "device10",
       "device_type": "TESLA T4",
       "backbone": "dinobase",
@@ -1083,7 +1083,7 @@
   {
     "backbone": "momentlarge",
     "device_name": "device11",
-    "device_url": "172.31.35.104:8000",
+    "device_url": "172.31.35.150:8000",
     "tasks": [
       {
         "task": "ecgclass__app5",
@@ -1223,7 +1223,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.35.104:8000",
+      "device": "172.31.35.150:8000",
       "device_name": "device11",
       "device_type": "TESLA T4",
       "backbone": "momentlarge",
@@ -1237,7 +1237,7 @@
   {
     "backbone": "dinolarge",
     "device_name": "device12",
-    "device_url": "172.31.43.153:8000",
+    "device_url": "172.31.40.85:8000",
     "tasks": [
       {
         "task": "nyudepth__app4",
@@ -1326,7 +1326,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.43.153:8000",
+      "device": "172.31.40.85:8000",
       "device_name": "device12",
       "device_type": "TESLA T4",
       "backbone": "dinolarge",
@@ -1340,7 +1340,7 @@
   {
     "backbone": "swinbase",
     "device_name": "device13",
-    "device_url": "172.31.47.61:8000",
+    "device_url": "172.31.40.127:8000",
     "tasks": [
       {
         "task": "eurosatclass__app7",
@@ -1395,7 +1395,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.47.61:8000",
+      "device": "172.31.40.127:8000",
       "device_name": "device13",
       "device_type": "TESLA T4",
       "backbone": "swinbase",
@@ -1409,7 +1409,7 @@
   {
     "backbone": "momentbase",
     "device_name": "device14",
-    "device_url": "172.31.39.252:8000",
+    "device_url": "172.31.44.91:8000",
     "tasks": [
       {
         "task": "heartrate__app1",
@@ -1447,7 +1447,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.39.252:8000",
+      "device": "172.31.44.91:8000",
       "device_name": "device14",
       "device_type": "TESLA T4",
       "backbone": "momentbase",
@@ -1461,7 +1461,7 @@
   {
     "backbone": "swinsmall",
     "device_name": "device15",
-    "device_url": "172.31.36.14:8000",
+    "device_url": "172.31.34.181:8000",
     "tasks": [
       {
         "task": "imgclass10__app4",
@@ -1584,7 +1584,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.36.14:8000",
+      "device": "172.31.34.181:8000",
       "device_name": "device15",
       "device_type": "TESLA T4",
       "backbone": "swinsmall",
@@ -1598,7 +1598,7 @@
   {
     "backbone": "dinosmall",
     "device_name": "device16",
-    "device_url": "172.31.34.252:8000",
+    "device_url": "172.31.35.73:8000",
     "tasks": [
       {
         "task": "vocseg__app6",
@@ -1704,7 +1704,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.34.252:8000",
+      "device": "172.31.35.73:8000",
       "device_name": "device16",
       "device_type": "TESLA T4",
       "backbone": "dinosmall",
@@ -1718,7 +1718,7 @@
   {
     "backbone": "papageissvri",
     "device_name": "device16",
-    "device_url": "172.31.34.252:8010",
+    "device_url": "172.31.35.73:8010",
     "tasks": [
       {
         "task": "etth1fore__app3",
@@ -1739,7 +1739,7 @@
       }
     ],
     "deploy_spec": {
-      "device": "172.31.34.252:8010",
+      "device": "172.31.35.73:8010",
       "device_name": "device16",
       "device_type": "TESLA T4",
       "backbone": "papageissvri",

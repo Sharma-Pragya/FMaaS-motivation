@@ -250,10 +250,28 @@ async def _deploy_one(spec: dict):
     if worker_mode:
         server_cmd += f"--worker-mode {worker_mode} "
 
-    # Build --task-rates from tasks dict if present
+    # BFQ on pytorch backbones: the profiled batch cost it charges, for this
+    # backbone at this TPC count (device/main.py --bfq-*).
+    bfq_profile = spec.get("bfq_profile", None)
+    if bfq_profile:
+        server_cmd += (f"--bfq-profile {bfq_profile} "
+                       f"--bfq-backbone {spec.get('bfq_backbone', spec['backbone'])} ")
+        if spec.get("bfq_tpc_count") is not None:
+            server_cmd += f"--bfq-tpc-count {int(spec['bfq_tpc_count'])} "
+
+    # Process mode: task lanes created at start (one per task process).
+    if spec.get("max_tasks") is not None:
+        server_cmd += f"--max-tasks {int(spec['max_tasks'])} "
+
+    # Build --task-rates from tasks dict if present. The server weights a task
+    # by 1/rate; a plan's "task_rates" ({task: value}) overrides the routed
+    # request_per_sec when the weights should differ from the routing rates.
     tasks_dict = spec.get("tasks", {})
-    if tasks_dict and scheduler_policy in ("stfq", "wfq", "token_bucket", "saba", "deadline_split"):
-        rates_str = ",".join(f"{t}:{info['request_per_sec']:.4f}" for t, info in tasks_dict.items())
+    if tasks_dict and scheduler_policy in ("stfq", "wfq", "token_bucket", "saba",
+                                           "deadline_split", "bfq"):
+        override = spec.get("task_rates") or {}
+        rates_str = ",".join(f"{t}:{float(override.get(t, info['request_per_sec'])):.6g}"
+                             for t, info in tasks_dict.items())
         server_cmd += f"--task-rates {rates_str} "
 
     cuda_suffix = spec.get("cuda", "").replace(":", "")

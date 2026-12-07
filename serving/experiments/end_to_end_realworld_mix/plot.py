@@ -41,24 +41,39 @@ DEFAULT_RESULTS = EXP_DIR / "results"
 CONDITION_COLORS = {
     "fmaas":      "#E06C75",   # pink-red — FMVisor (proposed)
     "no_sharing": "#888888",   # mid gray — BE (baseline)
+    # Current arms; same colors as sharing_benefit/tpc/plot.py.
+    "sp":         "#6B9AC4",   # muted blue — SP (no_sharing_tpc there)
+    "shared":     "#F0A500",   # amber — Shared (one process)
+    "fmvisor":    "#E06C75",   # pink-red — FMVisor (proposed)
 }
 CONDITION_LABELS = {
     "fmaas":      "FMVisor",
     "no_sharing": "BE",
+    "sp":         "Partitioned",
+    "shared":     "Shared",
+    "fmvisor":    "FMVisor",
 }
 
-# Baseline first, proposed second — standard paper convention.
-PAPER_METHODS = ["no_sharing", "fmaas"]
+# Baselines first, proposed last — standard paper convention. Only the ones
+# present in a results dir are drawn.
+PAPER_METHODS = ["no_sharing", "sp", "shared", "fmaas", "fmvisor"]
+PROPOSED = ("fmvisor", "fmaas")
 
 # Markers and linestyles match sharing_benefit/tpc/plot.py (BE ≈ no_sharing,
 # FMVisor ≈ sharing).
 CONDITION_MARKER = {
     "no_sharing": "D",
     "fmaas":      "o",
+    "sp":         "^",
+    "shared":     "v",
+    "fmvisor":    "o",
 }
 CONDITION_LINESTYLE = {
     "no_sharing": "-.",
     "fmaas":      "-",
+    "sp":         "--",
+    "shared":     ":",
+    "fmvisor":    "-",
 }
 PAPER_TS_MARKER_EVERY_SEC = 25.0  # markevery ≈ one marker per this many seconds
 PAPER_TS_MARKERSIZE = 4.0
@@ -476,7 +491,7 @@ TEXT_WIDTH_IN   = 506.61 / 72.27   # 7.010 in, \textwidth (figure*)
 # than every other figure in the paper.
 PANEL_AXES_H_IN   = 0.55   # axes box per panel
 _ROW_GAP_IN       = 0.11   # between the two rows (they share the x scale)
-_BOTTOM_CHROME_IN = 0.34   # x tick labels + x-label, bottom row only
+_BOTTOM_CHROME_IN = 0.36   # x tick labels + x-label, bottom row only (0.34 put the "(s)" descender 1.2pt off the page)
 _LEGEND_STRIP_IN  = 0.17   # shared legend above the top row
 COMBINED_FIG_H_IN = (2 * PANEL_AXES_H_IN + _ROW_GAP_IN
                      + _BOTTOM_CHROME_IN + _LEGEND_STRIP_IN + 0.02)
@@ -505,7 +520,11 @@ PAIR_TS_W_IN  = 1.90   # 1.40 + 1.90 = 3.30in, 0.036in inside \columnwidth
 # label. Taking the larger bottom gives both panels a 0.664in axes box. Re-run
 # the measurement if PAIR_H_IN or the point sizes change.
 _PAIR_BOTTOM_IN = 0.375
-_PAIR_TOP_IN    = 0.062
+# Top band: 0.062in for the top tick label plus a 0.16in strip that holds the
+# time series' legend, so it no longer sits on the data. The bar reserves the
+# same band so the two axes boxes stay identical.
+_PAIR_LEGEND_IN = 0.17
+_PAIR_TOP_IN    = 0.062 + _PAIR_LEGEND_IN
 
 
 def _pair_vertical(fig) -> None:
@@ -668,7 +687,9 @@ def _set_y_endpoint(ax, value: float, target_ticks: int = 5,
 def _draw_paper_bars(ax, cond_data: Dict[str, Dict], metric: str,
                      ylabel: str = None, target_ticks: int = 5,
                      max_ticks: int = 8, headroom: float = 1.35,
-                     arrow: bool = True) -> None:
+                     arrow: bool = True, delta: bool = False,
+                     xrot: float = 0.0,
+                     tick_labels: Dict[str, str] = None) -> None:
     """Render a 2-bar comparison (BE vs FMVisor) on `ax` with per-bar value
     labels and a single downward-arrow improvement annotation above the
     FMVisor bar."""
@@ -683,10 +704,19 @@ def _draw_paper_bars(ax, cond_data: Dict[str, Dict], metric: str,
         edgecolor="black", linewidth=0.7, zorder=2,
     )
     for bar, c in zip(bars, conds):
-        if c == "fmaas":
+        if c in PROPOSED:
             bar.set_hatch("//")
     ax.set_xticks(x)
-    ax.set_xticklabels([_label(c) for c in conds])
+    if tick_labels:
+        ax.set_xticklabels([tick_labels.get(c, _label(c)) for c in conds])
+    elif xrot:
+        # Three names do not fit side by side on a 1.40in panel; tilted, they
+        # drop into the bottom band the pair reserves for the time series'
+        # "Time (s)" anyway.
+        ax.set_xticklabels([_label(c) for c in conds], rotation=xrot,
+                           ha="right", rotation_mode="anchor")
+    else:
+        ax.set_xticklabels([_label(c) for c in conds])
     ax.set_ylabel(ylabel)
     ax.grid(axis="y", zorder=0)
     ax.set_axisbelow(True)
@@ -712,14 +742,17 @@ def _draw_paper_bars(ax, cond_data: Dict[str, Dict], metric: str,
     # Improvement (or regression) of FMVisor relative to BE. A short vertical
     # arrow points DOWN at the top of the FMVisor bar with the % label
     # rendered just above the arrow tail.
-    if "no_sharing" in conds and "fmaas" in conds:
-        i_fm = conds.index("fmaas")
-        i_be = conds.index("no_sharing")
+    # Proposed method vs the first baseline drawn (BE, else SP).
+    prop = next((c for c in conds if c in PROPOSED), None)
+    base = next((c for c in conds if c not in PROPOSED), None)
+    if delta and prop and base:
+        i_fm = conds.index(prop)
+        i_be = conds.index(base)
         be_v, fm_v = vals[i_be], vals[i_fm]
         if be_v > 0:
             delta_pct = (be_v - fm_v) / be_v * 100.0
             arrow_char = "↓" if delta_pct >= 0 else "↑"
-            ann_color = _color("fmaas")
+            ann_color = _color(prop)
 
             # The arrow only survives where there is real vertical room between
             # the bar's value label and the % label. On a 1.10in panel the axis
@@ -781,7 +814,8 @@ def _paper_binned(times: np.ndarray, values: np.ndarray, start: float,
 def _draw_paper_timeseries(ax, cond_data: Dict[str, Dict], metric: str,
                            start: float, end: float, bin_sec: float,
                            ylabel: str = None, headroom: float = 1.02,
-                           target_ticks: int = 5, max_ticks: int = 8) -> None:
+                           target_ticks: int = 5, max_ticks: int = 8,
+                           n_xticks: int = 0) -> None:
     """Render the binned response-time series on `ax`. Data are taken from
     trace time [start, end); the x-axis is re-zeroed to 0 … (end − start).
     Markers and linestyles follow sharing_benefit/tpc/plot.py (BE: diamond
@@ -821,7 +855,7 @@ def _draw_paper_timeseries(ax, cond_data: Dict[str, Dict], metric: str,
 
     x_span = end - start
     ax.set_xlim(0, x_span)
-    ax.set_xticks(np.linspace(0, x_span, 7 if x_span >= 200 else 6))
+    ax.set_xticks(np.linspace(0, x_span, n_xticks or (7 if x_span >= 200 else 6)))
 
     # y-axis: clean upper bound with the top tick landing on the limit.
     # Use a tight 2% pad above the peak so the data fills the panel — the
@@ -843,7 +877,8 @@ def _paper_bar(cond_data: Dict[str, Dict], metric: str, out_path: Path) -> None:
     # it, but lands on a top of 50 rather than 60 for the mean panel -- at 1.35
     # with at most 5 ticks the axis wasted 40% of its height on empty space.
     _draw_paper_bars(ax, cond_data, metric, ylabel=SHORT_YLABEL[metric],
-                     target_ticks=5, max_ticks=6, headroom=1.30, arrow=False)
+                     target_ticks=4, max_ticks=5, headroom=1.15, arrow=False,
+                     xrot=30)
     fig.tight_layout(pad=0.2)
     _pair_vertical(fig)
     _paper_save(fig, out_path)
@@ -864,13 +899,19 @@ def _paper_timeseries(cond_data: Dict[str, Dict], metric: str, out_path: Path,
     # opens a clear band above the data for it without a separate legend strip,
     # which a 1.10in-tall panel cannot spare.
     _draw_paper_timeseries(ax, cond_data, metric, start, end, bin_sec,
-                           ylabel=SHORT_YLABEL[metric], headroom=1.28,
-                           target_ticks=5, max_ticks=6)
-    ax.legend(loc="upper right", ncol=2, handlelength=1.2,
-              labelspacing=0.2, columnspacing=0.8, handletextpad=0.4,
-              borderaxespad=0.2)
+                           ylabel=SHORT_YLABEL[metric], headroom=1.05,
+                           target_ticks=4, max_ticks=5, n_xticks=4)
     fig.tight_layout(pad=0.2)
     _pair_vertical(fig)
+    # Legend in the strip above the axes. Centred on the canvas, not the axes:
+    # "Partitioned / Shared / FMVisor" in one row needs ~1.8in of the 1.90in,
+    # and the axes box is offset right by the y-label.
+    pos = ax.get_position()
+    handles, labels = ax.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels),
+               bbox_to_anchor=(0.5, pos.y1 + 0.062 / PAIR_H_IN),  # clear the top tick label
+               handlelength=1.0, columnspacing=0.6, handletextpad=0.25,
+               borderaxespad=0.0, borderpad=0.0)
     _paper_save(fig, out_path)
 
 
@@ -902,9 +943,9 @@ def _paper_combined(cond_data: Dict[str, Dict], out_path: Path,
     # which statistic it is. Four y-ticks, as in the columnwidth panels -- the
     # default five to eight crowd into 0.55in.
     _draw_paper_bars(ax_mean_bar, cond_data, "mean", ylabel="Mean (ms)",
-                     target_ticks=4, max_ticks=5)
+                     target_ticks=4, max_ticks=5, headroom=1.15)
     _draw_paper_bars(ax_p99_bar,  cond_data, "p99",  ylabel="P99 (ms)",
-                     target_ticks=4, max_ticks=5)
+                     target_ticks=4, max_ticks=5, headroom=1.15)
     _draw_paper_timeseries(ax_mean_ts, cond_data, "mean", start, end, bin_sec,
                            ylabel="Mean (ms)")
     _draw_paper_timeseries(ax_p99_ts,  cond_data, "p99",  start, end, bin_sec,
@@ -935,10 +976,69 @@ def _paper_combined(cond_data: Dict[str, Dict], out_path: Path,
     _paper_save(fig, out_path)
 
 
+# Bar ticks in the (a)/(b) pair: initials for the baselines, so three bars fit
+# on the narrow panel without tilting. The shared legend above spells them out.
+SHORT_TICK = {"sp": "P", "shared": "S", "no_sharing": "BE"}
+
+# (a)/(b) pair on one \columnwidth canvas. Vertical bands, in inches.
+_AB_LEGEND_IN = 0.17   # shared legend strip, centred over both panels
+_AB_TOP_IN    = 0.06   # overhang of the top y-tick label
+_AB_AXES_IN   = 0.62   # axes box height (both panels)
+_AB_XTICK_IN  = 0.32   # x tick labels + "Time (s)"
+_AB_LABEL_IN  = 0.18   # "(a) ..." / "(b) ..." under each panel
+AB_FIG_H_IN   = _AB_LEGEND_IN + _AB_TOP_IN + _AB_AXES_IN + _AB_XTICK_IN + _AB_LABEL_IN
+
+
+def _paper_ab(cond_data: Dict[str, Dict], metric: str, out_path: Path,
+              start: float = PAPER_TS_START, end: float = PAPER_TS_END,
+              bin_sec: float = PAPER_TS_BIN_S) -> None:
+    """(a) time series | (b) bar of one statistic, one \\columnwidth figure,
+    one legend centred above both."""
+    if not any(c in cond_data for c in PAPER_METHODS):
+        return
+    W = COLUMN_WIDTH_IN
+    fig, (ax_t, ax_b) = plt.subplots(
+        1, 2, figsize=(W, AB_FIG_H_IN),
+        gridspec_kw={"width_ratios": [1.45, 1.0]})
+    _draw_paper_bars(ax_b, cond_data, metric, ylabel=SHORT_YLABEL[metric],
+                     target_ticks=4, max_ticks=5, headroom=1.15, arrow=False,
+                     tick_labels=SHORT_TICK)
+    # Less side padding than the default 0.18 so "S" and "FMVisor" clear
+    # each other at this panel width.
+    ax_b.margins(x=0.06)
+    _draw_paper_timeseries(ax_t, cond_data, metric, start, end, bin_sec,
+                           ylabel=SHORT_YLABEL[metric], headroom=1.05,
+                           target_ticks=4, max_ticks=5, n_xticks=4)
+
+    H = AB_FIG_H_IN
+    bottom = (_AB_XTICK_IN + _AB_LABEL_IN) / H
+    top = 1.0 - (_AB_LEGEND_IN + _AB_TOP_IN) / H
+    fig.subplots_adjust(left=0.145, right=0.97, bottom=bottom, top=top,
+                        wspace=0.38)
+
+    # Panel labels on one baseline under both panels, centred on each axes.
+    stat = {"mean": "Mean", "p99": "P99"}[metric]
+    y_lab = 0.012
+    for ax, txt in ((ax_t, f"(a) {stat} latency over time"),
+                    (ax_b, f"(b) {stat} latency")):
+        p = ax.get_position()
+        fig.text((p.x0 + p.x1) / 2, y_lab, txt, ha="center", va="bottom",
+                 fontsize=BASE_FONT_PT)
+
+    handles, labels = ax_t.get_legend_handles_labels()
+    fig.legend(handles, labels, loc="upper center", ncol=len(labels),
+               bbox_to_anchor=(0.5, 0.99), handlelength=1.5,
+               columnspacing=1.2, handletextpad=0.4,
+               borderaxespad=0.0, borderpad=0.1)
+    _paper_save(fig, out_path)
+
+
 def _paper_plots(cond_data: Dict[str, Dict], out_dir: Path) -> None:
     _paper_style()
     # Filename reflects the (start, end) time window on the trace timeline.
     s, e = int(PAPER_TS_START), int(PAPER_TS_END)
+    _paper_ab(cond_data, "mean", out_dir / f"paper_mean_ab_{s}_{e}.pdf")
+    _paper_ab(cond_data, "p99",  out_dir / f"paper_p99_ab_{s}_{e}.pdf")
     _paper_bar(cond_data, "mean", out_dir / "paper_mean_bar.pdf")
     _paper_bar(cond_data, "p99",  out_dir / "paper_p99_bar.pdf")
     _paper_timeseries(cond_data, "mean", out_dir / f"paper_mean_ts_{s}_{e}.pdf")

@@ -296,7 +296,8 @@ class InferencePipeline:
         data_iter = iter(loader)
 
         latencies_ms, backbone_ms, decoder_ms, gpu_peaks_mb = [], [], [], []
-        for _ in range(n_requests_local):
+        # The first n_warmup calls (config.n_warmup) run but are not recorded.
+        for i in range(n_warmup + n_requests_local):
             try:
                 batch = next(data_iter)
             except StopIteration:
@@ -317,6 +318,8 @@ class InferencePipeline:
                 m_i = batch["mask"].numpy().astype(np.float32) if "mask" in batch else None
                 result = runtime.run_batch(x_i, tasks, mask=m_i)
 
+            if i < n_warmup:
+                continue
             latencies_ms.append((result.end_time_ns - result.start_time_ns) / 1e6)
             backbone_ms.append(result.proc_time_ns / 1e6)
             decoder_ms.append(sum(result.decoder_time_ns) / 1e6)

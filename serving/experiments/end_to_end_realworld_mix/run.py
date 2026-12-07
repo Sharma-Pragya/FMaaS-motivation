@@ -65,8 +65,17 @@ def _apply_runtime_defaults(plan: dict, task_rps: Dict[str, float]) -> None:
             dep.setdefault("gpu_memory_utilization", round(0.85 / n, 4))
             for t, tentry in dep.get("tasks", {}).items():
                 rate = float(task_rps[t])
-                tentry["request_per_sec"]          = rate
+                # request_per_sec is the router's weight for this replica: keep
+                # the share the placer routed here (a task split over replicas
+                # has one per replica). Plans that store none get the full rate.
+                tentry["request_per_sec"]          = float(tentry.get("request_per_sec", rate))
                 tentry["total_requested_workload"] = rate
+
+
+def _profiled_tpc_counts(profile: str, backbone: str) -> list:
+    with open(profile, newline="") as f:
+        return sorted({int(r["tpc_count"]) for r in csv.DictReader(f)
+                       if r.get("backbone") == backbone and r.get("tpc_count")})
 
 
 def _apply_arm_settings(plan: dict, arm: dict) -> None:
@@ -74,11 +83,36 @@ def _apply_arm_settings(plan: dict, arm: dict) -> None:
 
     Assigned, not defaulted: generate.py writes scheduler_policy and
     worker_mode into each deployment, and those must not win.
+
+    BFQ (scheduler_policy 'bfq') also gets, per deployment: the cost profile,
+    its backbone, the profiled TPC count nearest its partition (the profile
+    has 20, 14, 10, 8, 6, 4, 2, 1), and with bfq_weights='rate' task_rates of
+    1/rate: the server weights a task by 1/task_rate, so this makes weights
+    proportional to each task's provisioned rate on this replica.
     """
-    settings = {k: v for k, v in arm.items() if k != "plan"}
+    settings = {k: v for k, v in arm.items() if k not in ("plan", "bfq_weights")}
+    profile = None
+    if settings.get("scheduler_policy") == "bfq":
+        from planner.schedulers.tpc_place import DEFAULT_PROFILE
+        profile = str(Path(cfg.experiment.get("tpc_profile") or DEFAULT_PROFILE).resolve())
     for site in plan.get("sites", []):
         for dep in site.get("deployments", []):
             dep.update(settings)
+            if profile:
+                counts = _profiled_tpc_counts(profile, dep["backbone"])
+                want = int(dep.get("tpc_count") or max(counts))
+                dep["bfq_profile"]   = profile
+                dep["bfq_backbone"]  = dep["backbone"]
+                dep["bfq_tpc_count"] = min(counts, key=lambda k: (abs(k - want), k))
+                if arm.get("bfq_weights") == "rate":
+                    dep["task_rates"] = {t: 1.0 / max(float(e["request_per_sec"]), 1e-6)
+                                         for t, e in dep.get("tasks", {}).items()}
+            if dep.get("isolation_mode") == "process":
+                dep["max_tasks"] = max(16, len(dep.get("tasks", {})))
+                if dep.get("tpc_partition"):
+                    print(f"[Runner] WARNING: {dep['device']} {dep['backbone']}: process "
+                          f"mode masks only the backbone stream to TPCs "
+                          f"{dep['tpc_partition']}; task processes' heads run unmasked")
 
 
 def _count_failures(output_dir: str, trace: list) -> dict:
@@ -119,7 +153,8 @@ def _mirror_synthetic_tasks(task_meta: Dict[str, str]) -> None:
 
 
 def _placed_tasks(plan_name: str, slots: list) -> set:
-    if plan_name == "fmaas":
+    """fmaas-layout slots (fmaas, fmvisor, sp) list 'tasks'; Clipper's a 'task'."""
+    if slots and "tasks" in slots[0]:
         return {t["task"] for s in slots for t in s["tasks"]}
     return {s["task"] for s in slots}
 
@@ -197,6 +232,8 @@ def main() -> int:
         runner = TraceRunner(
             site_mgr.live_plan, init_trace, output_dir,
             warmup_burst_secs=float(exp.get("warmup_burst_secs", 0.0)),
+            warmup_max_batch=(int(exp.get("max_batch_size", 1))
+                              if exp.get("warmup_batch_sizes", False) else 0),
         )
 
         async def _go():

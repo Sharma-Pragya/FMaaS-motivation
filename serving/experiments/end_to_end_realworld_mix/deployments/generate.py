@@ -712,6 +712,163 @@ def build_clipper_place(
     return _wrap_sites(list(by_device_port.values())), slots
 
 
+# ── TPC-aware plans: 'fmvisor' (shared backbones) and 'sp' (one per task) ──────
+
+def _decoder_path(base_task: str, backbone: str):
+    for p in uc.task_pool:
+        if p['task'] == base_task and p['backbone'] == backbone:
+            return p['decoder_path']
+    raise KeyError(f"({base_task}, {backbone}) not in user_config.task_pool")
+
+
+def build_tpc_place(tasks: List[dict], task_rps: Dict[str, float], share: bool) -> tuple:
+    """Placement by planner/schedulers/tpc_place.py: worst-fit, every
+    deployment sized in TPCs from the TPC x batch-size profile.
+    share=True is the FMVisor plan (Shared runs it too), False the SP plan.
+
+    Each deployment carries the rate the placer routed to it as its tasks'
+    request_per_sec (the router's weights), its TPC partition when it shares
+    a GPU, and tpc_count (partition size, or the whole GPU) for BFQ.
+    Slots use the fmaas layout: {backbone, device_name, device_url, tasks}.
+    """
+    from planner.schedulers.tpc_place import (DEFAULT_PROFILE, TaskReq, TPCCostModel,
+                                              TPCPlacer, report)
+
+    exp = uc.experiment
+    cost = TPCCostModel.from_csv(exp.get('tpc_profile') or DEFAULT_PROFILE,
+                                 util_cap=float(exp.get('tpc_util_cap', 0.8)),
+                                 max_batch_size=int(exp.get('max_batch_size', 32)))
+    reqs = sorted(
+        (TaskReq(name=t['task'], backbone=t['backbone'], rate=float(task_rps[t['task']]),
+                 slo_ms=uc.tasks[t['base_task']].get('latency'), base_task=t['base_task'])
+         for t in tasks),
+        key=lambda r: -r.rate)
+    placer = TPCPlacer(cost, uc.devices, share=share,
+                       proc_overhead_mb=float(exp.get('proc_overhead_mb', 0.0)),
+                       slo_aware=bool(exp.get('tpc_slo_aware', True)),
+                       base_port=8000)        # planner SchedulerConfig.base_port
+    res = placer.place(reqs)
+    print(report(res, cost))
+
+    task_map = {t['task']: t for t in tasks}
+    deps, slots = [], []
+    for g in res.gpus:
+        for d in g.deps:
+            url = f"{g.ip}:{d.port}"
+            dep = {
+                'device':           url,
+                'device_name':      g.name,
+                'device_type':      g.type,
+                'backbone':         d.backbone,
+                'cuda':             g.cuda,
+                'scheduler_policy': 'stfq',
+                'worker_mode':      'threaded',
+                'decoders':         [_decoder_spec(task_map[n]) for n in d.tasks],
+                'tasks':            {n: _task_entry(task_map[n], r) for n, r in d.tasks.items()},
+                'k_min':            d.k_min,
+                'tpc_count':        len(d.tpc_partition) if d.tpc_partition else g.tpcs,
+            }
+            if d.tpc_partition:
+                dep['tpc_mode'] = 'libsmctrl'
+                dep['tpc_partition'] = d.tpc_partition
+            deps.append(dep)
+            slots.append({
+                'backbone':    d.backbone,
+                'device_name': g.name,
+                'device_url':  url,
+                'tasks':       [task_map[n] for n in d.tasks],
+                'rates':       dict(d.tasks),
+                'deploy_spec': {**dep, 'decoders': [], 'tasks': {}},
+            })
+    if res.rejected:
+        print(f"[gen] tpc_place({'fmvisor' if share else 'sp'}): "
+              f"{len(res.rejected)}/{len(tasks)} tasks not placed: {res.rejected}")
+    return _wrap_sites(deps), slots
+
+
+def _tasks_from_scenario(scenario_dir: Path) -> List[dict]:
+    """Task dicts as _build_task_list makes them, rebuilt from a scenario's
+    task_timeline.json (decoder paths from user_config.task_pool)."""
+    timeline = json.loads((scenario_dir / 'task_timeline.json').read_text())
+    return [{
+        'task':         name,
+        'base_task':    v['base_task'],
+        'backbone':     v['backbone'],
+        'decoder_path': _decoder_path(v['base_task'], v['backbone']),
+        'arrive':       v['arrive'],
+        'depart':       v['depart'],
+        'function_id':  v.get('function_id'),
+        'regime':       v.get('regime'),
+        'window_cv':    v.get('window_cv'),
+    } for name, v in timeline.items()]
+
+
+def build_plans_only(label: str, conds: List[str]) -> None:
+    """Rebuild the given plans for an existing scenario, keeping its owners,
+    trace and rates. Updates placement_summary.json for those plans only."""
+    scenario_dir = OUT_DIR / label
+    tasks = _tasks_from_scenario(scenario_dir)
+    task_rps = json.loads((scenario_dir / 'task_rps.json').read_text())
+    builders = _builders(tasks, task_rps)
+    summary_path = scenario_dir / 'placement_summary.json'
+    summary = json.loads(summary_path.read_text()) if summary_path.is_file() else {}
+    for cond in conds:
+        print(f"\n[gen] {label}: building plan '{cond}'")
+        summary[cond] = _write_plan(scenario_dir, cond, builders[cond], tasks, task_rps)
+    summary_path.write_text(json.dumps(summary, indent=2))
+
+
+def _builders(tasks: List[dict], task_rps: Dict[str, float]) -> dict:
+    return {
+        'fmaas':      lambda: build_fmaas_place(tasks, task_rps),
+        'no_sharing': lambda: build_clipper_place(tasks, task_rps),
+        'fmvisor':    lambda: build_tpc_place(tasks, task_rps, share=True),
+        'sp':         lambda: build_tpc_place(tasks, task_rps, share=False),
+    }
+
+
+def _slot_tasks(slots: list) -> set:
+    """Placed task names; fmaas-layout slots list 'tasks', Clipper's 'task'."""
+    return {t['task'] for s in slots for t in s['tasks']} if slots and 'tasks' in slots[0] \
+        else {s['task'] for s in slots}
+
+
+def _write_plan(scenario_dir: Path, cond: str, builder, tasks: List[dict],
+                task_rps: Dict[str, float]) -> dict:
+    try:
+        plan, slots, per_task = _run_with_diagnostics(builder)
+    except (ValueError, KeyError) as e:
+        print(f"[gen] {cond}: SKIPPED — {e}")
+        return {'error': str(e), 'placed': [], 'rejected': []}
+
+    placed = sorted(_slot_tasks(slots))
+    rejected = sorted({t['task'] for t in tasks} - set(placed))
+    for name in placed:
+        per_task.setdefault(name, {})['placed'] = True
+    for name in rejected:
+        per_task.setdefault(name, {'demand_left': None, 'peak_workload': task_rps.get(name),
+                                   'bottleneck': None})['placed'] = False
+    bottleneck_counts: Dict[str, int] = defaultdict(int)
+    for name in rejected:
+        info = per_task.get(name, {})
+        bn = info.get('bottleneck') or ('unknown_fmaas' if cond == 'fmaas' else 'unknown')
+        bottleneck_counts[bn] += 1
+
+    (scenario_dir / f'{cond}.json').write_text(json.dumps(plan, indent=2))
+    (scenario_dir / f'{cond}_slots.json').write_text(json.dumps(slots, indent=2))
+    print(f"[gen] {cond}: placed {len(placed)}/{len(tasks)}; rejected={rejected}")
+    if bottleneck_counts:
+        print(f"[gen] {cond}: rejection bottlenecks → {dict(bottleneck_counts)}")
+    return {
+        'placed':            placed,
+        'rejected':          rejected,
+        'placed_count':      len(placed),
+        'requested':         len(tasks),
+        'per_task':          per_task,
+        'bottleneck_counts': dict(bottleneck_counts),
+    }
+
+
 # ── Task list ─────────────────────────────────────────────────────────────────
 
 # Regime → allowed backbones. Two policies are supported:
@@ -996,10 +1153,7 @@ def _generate_scenario(mix: Dict[str, int]) -> None:
     for t in tasks:
         t.pop('_minutes', None)
 
-    builders = {
-        'fmaas':      lambda: build_fmaas_place(tasks, task_rps),
-        'no_sharing': lambda: build_clipper_place(tasks, task_rps),
-    }
+    builders = _builders(tasks, task_rps)
 
     summary: Dict[str, dict] = {}
     for cond in uc.conditions:
@@ -1012,10 +1166,7 @@ def _generate_scenario(mix: Dict[str, int]) -> None:
             summary[cond] = {'error': str(e), 'placed': [], 'rejected': []}
             continue
 
-        if cond == 'fmaas':
-            placed = sorted({t['task'] for s in slots for t in s['tasks']})
-        else:
-            placed = sorted({s['task'] for s in slots})
+        placed = sorted(_slot_tasks(slots))
         rejected = sorted({t['task'] for t in tasks} - set(placed))
 
         # Annotate per-task with placed status.
@@ -1182,4 +1333,14 @@ def generate_all() -> None:
 
 
 if __name__ == '__main__':
-    generate_all()
+    _ap = argparse.ArgumentParser(description="Generate end-to-end mix scenarios and plans")
+    _ap.add_argument('--plans-only', default=None, metavar='PLANS',
+                     help="comma-separated plans (e.g. fmvisor,sp) to rebuild for the "
+                          "existing scenarios of mix_sweep, keeping their owners, "
+                          "trace and rates; nothing else is regenerated")
+    _args = _ap.parse_args()
+    if _args.plans_only:
+        for _mix in uc.experiment['mix_sweep']:
+            build_plans_only(uc.mix_label(_mix), _args.plans_only.split(','))
+    else:
+        generate_all()

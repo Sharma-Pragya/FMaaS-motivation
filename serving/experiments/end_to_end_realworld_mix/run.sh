@@ -78,7 +78,7 @@ from pathlib import Path
 scenario_dir, plan = Path(sys.argv[1]), sys.argv[2]
 task_meta = json.loads((scenario_dir / "task_meta.json").read_text())
 slots     = json.loads((scenario_dir / f"{plan}_slots.json").read_text())
-if plan == "fmaas":
+if slots and "tasks" in slots[0]:      # fmaas, fmvisor, sp
     placed = {t["task"] for s in slots for t in s["tasks"]}
 else:
     placed = {s["task"] for s in slots}

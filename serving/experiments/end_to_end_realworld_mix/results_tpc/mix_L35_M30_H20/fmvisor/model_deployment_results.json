@@ -1,0 +1,58 @@
+[
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'backbone_process': {'gpu peak': 84.13916015625, 'gpu reserved': 114.0}, 'decoder_processes': {'gpu peak': 0.4375, 'gpu reserved': 0.4375}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'backbone_process': {'gpu peak': 19.138671875, 'gpu reserved': 30.0}, 'decoder_processes': {'gpu peak': 3.0078125, 'gpu reserved': 3.0078125}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'backbone_process': {'gpu peak': 19.138671875, 'gpu reserved': 30.0}, 'decoder_processes': {'gpu peak': 2.26318359375, 'gpu reserved': 2.26318359375}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'backbone_process': {'gpu peak': 106.08349609375, 'gpu reserved': 122.0}, 'decoder_processes': {'gpu peak': 0.1787109375, 'gpu reserved': 0.1787109375}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'backbone_process': {'gpu peak': 144.8017578125, 'gpu reserved': 156.0}, 'decoder_processes': {'gpu peak': 1.7841796875, 'gpu reserved': 1.7841796875}}"
+    },
+    {
+        "status": "loaded_papageis",
+        "logger_summary": "{'backbone_process': {'gpu peak': 22.166015625, 'gpu reserved': 32.0}, 'decoder_processes': {'gpu peak': 1.005859375, 'gpu reserved': 1.005859375}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 745.177734375, 'gpu reserved': 812.0}, 'decoder_processes': {'gpu peak': 0.3544921875, 'gpu reserved': 0.3544921875}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 1161.42578125, 'gpu reserved': 1174.0}, 'decoder_processes': {'gpu peak': 0.0087890625, 'gpu reserved': 0.0087890625}}"
+    },
+    {
+        "status": "loaded_dinobase",
+        "logger_summary": "{'backbone_process': {'gpu peak': 331.0419921875, 'gpu reserved': 382.0}, 'decoder_processes': {'gpu peak': 0.248046875, 'gpu reserved': 0.248046875}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 1394.228515625, 'gpu reserved': 1396.0}, 'decoder_processes': {'gpu peak': 4.02734375, 'gpu reserved': 4.02734375}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'backbone_process': {'gpu peak': 1161.42578125, 'gpu reserved': 1174.0}, 'decoder_processes': {'gpu peak': 0.02197265625, 'gpu reserved': 0.02197265625}}"
+    },
+    {
+        "status": "loaded_swinbase",
+        "logger_summary": "{'backbone_process': {'gpu peak': 331.35400390625, 'gpu reserved': 346.0}, 'decoder_processes': {'gpu peak': 0.11865234375, 'gpu reserved': 0.11865234375}}"
+    },
+    {
+        "status": "loaded_momentbase",
+        "logger_summary": "{'backbone_process': {'gpu peak': 434.37451171875, 'gpu reserved': 474.0}, 'decoder_processes': {'gpu peak': 0.7529296875, 'gpu reserved': 0.7529296875}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'backbone_process': {'gpu peak': 187.62841796875, 'gpu reserved': 214.0}, 'decoder_processes': {'gpu peak': 0.20849609375, 'gpu reserved': 0.20849609375}}"
+    }
+]

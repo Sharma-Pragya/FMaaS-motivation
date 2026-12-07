@@ -1,0 +1,342 @@
+[
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 159068.75958700004, 'gpu time': 159072.453125, 'gpu peak': 88.226304, 'gpu energy': 5063.001, 'avg gpu util pct': 0.0, 'cpu dRSS': 188.78464}, 'add_decoder_None': {'wall time': 0.28822199999467557, 'gpu time': 0.263808012008667, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.012288}}"
+    },
+    {
+        "status": "loaded_swinbase",
+        "logger_summary": "{'load_backbone': {'wall time': 41286.46028499986, 'gpu time': 41287.3828125, 'gpu peak': 347.449856, 'gpu energy': 1314.927, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.87712}, 'add_decoder_None': {'wall time': 0.3199280001808802, 'gpu time': 0.2949120104312897, 'gpu peak': 0.041472, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 86609.2767619998, 'gpu time': 86611.25, 'gpu peak': 1217.8432, 'gpu energy': 2756.118, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.46112}, 'add_decoder_None': {'wall time': 0.3098680001585308, 'gpu time': 0.28303998708724976, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.012288}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 162321.1392080001, 'gpu time': 162322.515625, 'gpu peak': 20.068352, 'gpu energy': 5169.978, 'avg gpu util pct': 0.0, 'cpu dRSS': 273.117184}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 124.77732399997876, 'gpu time': 124.74765014648438, 'gpu peak': 0.39424, 'gpu energy': 3.201, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.12288}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 57919.64660500002, 'gpu time': 57920.1328125, 'gpu peak': 781.375488, 'gpu energy': 1841.996, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.359872}, 'add_decoder_None': {'wall time': 0.26315099989915325, 'gpu time': 0.24371199309825897, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_dinobase",
+        "logger_summary": "{'load_backbone': {'wall time': 32374.481427000093, 'gpu time': 32374.720703125, 'gpu peak': 347.122688, 'gpu energy': 1032.058, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.1808}, 'add_decoder_None': {'wall time': 0.30613700005233113, 'gpu time': 0.27852800488471985, 'gpu peak': 0.065024, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15091.358323999884, 'gpu time': 15091.453125, 'gpu peak': 88.226304, 'gpu energy': 479.243, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.82912}, 'add_decoder_None': {'wall time': 0.26363000006313086, 'gpu time': 0.24371199309825897, 'gpu peak': 0.032768, 'gpu energy': 3.261, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 6805.853149999848, 'gpu time': 6805.8740234375, 'gpu peak': 88.226304, 'gpu energy': 217.287, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.689856}, 'add_decoder_None': {'wall time': 0.21887299999434617, 'gpu time': 0.20032000541687012, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15213.065009000047, 'gpu time': 15213.158203125, 'gpu peak': 196.742656, 'gpu energy': 482.608, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.400832}, 'add_decoder_None': {'wall time': 0.2539370000249619, 'gpu time': 0.23324799537658691, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 160266.82163500003, 'gpu time': 160267.9375, 'gpu peak': 20.068352, 'gpu energy': 5123.846, 'avg gpu util pct': 3.0, 'cpu dRSS': 272.965632}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 96.37825300001168, 'gpu time': 96.34639739990234, 'gpu peak': 0.26368, 'gpu energy': 3.21, 'avg gpu util pct': 2.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 25462.120073999926, 'gpu time': 25462.248046875, 'gpu peak': 88.226304, 'gpu energy': 815.606, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.489152}, 'add_decoder_None': {'wall time': 0.29200500011938857, 'gpu time': 0.2696959972381592, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 46103.23378099997, 'gpu time': 46103.53125, 'gpu peak': 1461.95456, 'gpu energy': 1478.074, 'avg gpu util pct': 57.0, 'cpu dRSS': 589.991936}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 66.25893099999303, 'gpu time': 66.22847747802734, 'gpu peak': 0.527872, 'gpu energy': 0.0, 'avg gpu util pct': 24.0, 'cpu dRSS': 0.401408}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 83629.364463, 'gpu time': 83629.921875, 'gpu peak': 1217.8432, 'gpu energy': 2679.723, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.44064}, 'add_decoder_None': {'wall time': 0.34391899998809095, 'gpu time': 0.31727999448776245, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.012288}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 162309.77367700008, 'gpu time': 162313.625, 'gpu peak': 20.068352, 'gpu energy': 5410.356, 'avg gpu util pct': 3.0, 'cpu dRSS': 273.600512}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 85.44289500002833, 'gpu time': 85.41343688964844, 'gpu peak': 0.26368, 'gpu energy': 3.37, 'avg gpu util pct': 2.0, 'cpu dRSS': 0.024576}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 10362.861486000042, 'gpu time': 10363.076171875, 'gpu peak': 20.068352, 'gpu energy': 346.069, 'avg gpu util pct': 0.0, 'cpu dRSS': 274.08384}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 5.624997000040821, 'gpu time': 5.594848155975342, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 94009.090926, 'gpu time': 94011.296875, 'gpu peak': 1217.8432, 'gpu energy': 3116.816, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.006464}, 'add_decoder_None': {'wall time': 0.30973799994171713, 'gpu time': 0.285504013299942, 'gpu peak': 0.004608, 'gpu energy': 3.371, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 17736.079418999907, 'gpu time': 17736.462890625, 'gpu peak': 111.236608, 'gpu energy': 588.888, 'avg gpu util pct': 0.0, 'cpu dRSS': 188.899328}, 'add_decoder_None': {'wall time': 0.2860760000658047, 'gpu time': 0.26009601354599, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 16581.00694099994, 'gpu time': 16581.361328125, 'gpu peak': 196.742656, 'gpu energy': 548.001, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.622016}, 'add_decoder_None': {'wall time': 0.2913949999765464, 'gpu time': 0.26812800765037537, 'gpu peak': 0.031232, 'gpu energy': 3.43, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 159617.07629199998, 'gpu time': 159617.25, 'gpu peak': 111.236608, 'gpu energy': 5081.391, 'avg gpu util pct': 0.0, 'cpu dRSS': 188.305408}, 'add_decoder_None': {'wall time': 0.38185800008250226, 'gpu time': 0.35491201281547546, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 53315.38780799997, 'gpu time': 53315.41015625, 'gpu peak': 781.375488, 'gpu energy': 1698.968, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.503232}, 'add_decoder_None': {'wall time': 0.34585699995659525, 'gpu time': 0.32153600454330444, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 38565.365365999925, 'gpu time': 38565.37890625, 'gpu peak': 20.068352, 'gpu energy': 1225.142, 'avg gpu util pct': 2.0, 'cpu dRSS': 273.874944}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 65.38350999994691, 'gpu time': 65.3493423461914, 'gpu peak': 0.39424, 'gpu energy': 3.198, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.126976}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 21242.792571000107, 'gpu time': 21242.7734375, 'gpu peak': 196.742656, 'gpu energy': 677.781, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.175552}, 'add_decoder_None': {'wall time': 0.3072189999784314, 'gpu time': 0.28252801299095154, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 7849.893857999859, 'gpu time': 7849.8583984375, 'gpu peak': 196.742656, 'gpu energy': 252.198, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.253376}, 'add_decoder_None': {'wall time': 0.2942410001196549, 'gpu time': 0.2764799892902374, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 16.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 160279.03701200002, 'gpu time': 160280.03125, 'gpu peak': 20.068352, 'gpu energy': 5158.333, 'avg gpu util pct': 0.0, 'cpu dRSS': 273.309696}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 70.36941399996977, 'gpu time': 70.33545684814453, 'gpu peak': 0.26368, 'gpu energy': 3.24, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.032768}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 10888.421708000124, 'gpu time': 10888.4560546875, 'gpu peak': 20.068352, 'gpu energy': 349.226, 'avg gpu util pct': 1.0, 'cpu dRSS': 273.690624}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 72.24465900003452, 'gpu time': 72.18585968017578, 'gpu peak': 0.39424, 'gpu energy': 3.247, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.126976}}"
+    },
+    {
+        "status": "loaded_swinbase",
+        "logger_summary": "{'load_backbone': {'wall time': 42104.76191399994, 'gpu time': 42104.98828125, 'gpu peak': 347.449856, 'gpu energy': 1358.003, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.688704}, 'add_decoder_None': {'wall time': 0.2954710000722116, 'gpu time': 0.27558401226997375, 'gpu peak': 0.041472, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_momentbase",
+        "logger_summary": "{'load_backbone': {'wall time': 31963.466426999956, 'gpu time': 31963.634765625, 'gpu peak': 455.474688, 'gpu energy': 1030.867, 'avg gpu util pct': 31.0, 'cpu dRSS': 523.902976}, 'add_decoder_heartrate_momentbase_mlp': {'wall time': 176.07343999998193, 'gpu time': 176.04403686523438, 'gpu peak': 0.394752, 'gpu energy': 6.55, 'avg gpu util pct': 5.0, 'cpu dRSS': 0.425984}}"
+    },
+    {
+        "status": "loaded_momentbase",
+        "logger_summary": "{'load_backbone': {'wall time': 9054.508321999947, 'gpu time': 9054.52734375, 'gpu peak': 455.474688, 'gpu energy': 291.298, 'avg gpu util pct': 0.0, 'cpu dRSS': 523.948032}, 'add_decoder_heartrate_momentbase_mlp': {'wall time': 5.9583960000964, 'gpu time': 5.928959846496582, 'gpu peak': 0.394752, 'gpu energy': 0.0, 'avg gpu util pct': 36.0, 'cpu dRSS': 0.421888}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15330.868704000068, 'gpu time': 15330.9287109375, 'gpu peak': 88.226304, 'gpu energy': 494.794, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.988864}, 'add_decoder_None': {'wall time': 0.2769960001387517, 'gpu time': 0.255264014005661, 'gpu peak': 0.032768, 'gpu energy': 3.288, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 15620.693410000058, 'gpu time': 15620.7470703125, 'gpu peak': 111.236608, 'gpu energy': 504.042, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.206528}, 'add_decoder_None': {'wall time': 0.33562099997652695, 'gpu time': 0.3070720136165619, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 8704.197177999959, 'gpu time': 8704.2177734375, 'gpu peak': 20.068352, 'gpu energy': 278.114, 'avg gpu util pct': 0.0, 'cpu dRSS': 273.567744}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 6.261050000148316, 'gpu time': 6.2300801277160645, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.028672}}"
+    },
+    {
+        "status": "loaded_papageis",
+        "logger_summary": "{'load_backbone': {'wall time': 9400.102724999897, 'gpu time': 9400.1279296875, 'gpu peak': 23.242752, 'gpu energy': 300.489, 'avg gpu util pct': 1.0, 'cpu dRSS': 261.378048}, 'add_decoder_diasbp_papageis_mlp': {'wall time': 64.9782899999991, 'gpu time': 64.94617462158203, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 5.0, 'cpu dRSS': 0.028672}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 145799.94781000004, 'gpu time': 145801.125, 'gpu peak': 151.835648, 'gpu energy': 4867.735, 'avg gpu util pct': 0.0, 'cpu dRSS': 258.449408}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 247.6035839999895, 'gpu time': 247.57247924804688, 'gpu peak': 0.267264, 'gpu energy': 6.722, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.466944}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 62276.59551800013, 'gpu time': 62277.078125, 'gpu peak': 1461.95456, 'gpu energy': 2084.893, 'avg gpu util pct': 56.0, 'cpu dRSS': 590.086144}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 156.11328599993612, 'gpu time': 156.08294677734375, 'gpu peak': 0.527872, 'gpu energy': 3.36, 'avg gpu util pct': 15.0, 'cpu dRSS': 0.401408}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 13647.84495999993, 'gpu time': 13647.921875, 'gpu peak': 1461.95456, 'gpu energy': 456.615, 'avg gpu util pct': 56.0, 'cpu dRSS': 588.066816}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 6.260131999852092, 'gpu time': 6.231520175933838, 'gpu peak': 0.527872, 'gpu energy': 3.453, 'avg gpu util pct': 56.0, 'cpu dRSS': 0.401408}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 8199.981408999975, 'gpu time': 8200.013671875, 'gpu peak': 151.835648, 'gpu energy': 274.817, 'avg gpu util pct': 0.0, 'cpu dRSS': 259.272704}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 6.752790999826175, 'gpu time': 6.723584175109863, 'gpu peak': 0.267264, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 1.073152}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 35012.269569000186, 'gpu time': 35012.52734375, 'gpu peak': 20.068352, 'gpu energy': 1174.427, 'avg gpu util pct': 1.0, 'cpu dRSS': 273.772544}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 61.2934089999726, 'gpu time': 61.279998779296875, 'gpu peak': 0.26368, 'gpu energy': 3.399, 'avg gpu util pct': 4.0, 'cpu dRSS': 0.032768}}"
+    },
+    {
+        "status": "loaded_papageis",
+        "logger_summary": "{'load_backbone': {'wall time': 10159.594966999975, 'gpu time': 10159.642578125, 'gpu peak': 23.242752, 'gpu energy': 342.088, 'avg gpu util pct': 1.0, 'cpu dRSS': 277.46304}, 'add_decoder_diasbp_papageis_mlp': {'wall time': 57.9918280000129, 'gpu time': 57.960609436035156, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 1.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 22540.124306999816, 'gpu time': 22540.26953125, 'gpu peak': 88.226304, 'gpu energy': 753.941, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.526016}, 'add_decoder_None': {'wall time': 0.26188399988313904, 'gpu time': 0.24118399620056152, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 159759.77650900008, 'gpu time': 159763.578125, 'gpu peak': 88.226304, 'gpu energy': 5034.793, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.218816}, 'add_decoder_None': {'wall time': 0.3301809999811667, 'gpu time': 0.3038080036640167, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 57213.57163900007, 'gpu time': 57214.90234375, 'gpu peak': 781.375488, 'gpu energy': 1804.287, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.544192}, 'add_decoder_None': {'wall time': 0.4393909998725576, 'gpu time': 0.3973119854927063, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 8543.827878000002, 'gpu time': 8543.994140625, 'gpu peak': 88.226304, 'gpu energy': 272.009, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.411328}, 'add_decoder_None': {'wall time': 0.2792719999433757, 'gpu time': 0.2519040107727051, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15010.396075000017, 'gpu time': 15010.732421875, 'gpu peak': 151.835648, 'gpu energy': 474.15, 'avg gpu util pct': 6.0, 'cpu dRSS': 259.391488}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 130.21828099999766, 'gpu time': 130.18963623046875, 'gpu peak': 0.267264, 'gpu energy': 3.163, 'avg gpu util pct': 7.0, 'cpu dRSS': 1.06496}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 8107.608382999842, 'gpu time': 8107.76708984375, 'gpu peak': 151.835648, 'gpu energy': 252.888, 'avg gpu util pct': 0.0, 'cpu dRSS': 259.506176}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 5.791076000150497, 'gpu time': 5.761343955993652, 'gpu peak': 0.267264, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.479232}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 15542.855896999981, 'gpu time': 15543.18359375, 'gpu peak': 111.236608, 'gpu energy': 490.156, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.247488}, 'add_decoder_None': {'wall time': 0.31432399987352255, 'gpu time': 0.2908160090446472, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 147812.0464829999, 'gpu time': 147812.359375, 'gpu peak': 151.835648, 'gpu energy': 4747.601, 'avg gpu util pct': 8.0, 'cpu dRSS': 258.568192}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 244.9116679999861, 'gpu time': 244.87890625, 'gpu peak': 0.267264, 'gpu energy': 9.684, 'avg gpu util pct': 4.0, 'cpu dRSS': 0.47104}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 66937.62655500007, 'gpu time': 66937.75, 'gpu peak': 781.375488, 'gpu energy': 2149.873, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.490944}, 'add_decoder_None': {'wall time': 0.3091850001055718, 'gpu time': 0.2857919931411743, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_swinbase",
+        "logger_summary": "{'load_backbone': {'wall time': 34144.283546999985, 'gpu time': 34144.2734375, 'gpu peak': 347.449856, 'gpu energy': 1097.35, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.574016}, 'add_decoder_None': {'wall time': 0.3805679998549749, 'gpu time': 0.3563520014286041, 'gpu peak': 0.041472, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 16462.73490800013, 'gpu time': 16462.73046875, 'gpu peak': 88.226304, 'gpu energy': 528.316, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.60384}, 'add_decoder_None': {'wall time': 0.350687000036487, 'gpu time': 0.32364800572395325, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 16708.209890000035, 'gpu time': 16708.20703125, 'gpu peak': 196.742656, 'gpu energy': 535.468, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.236992}, 'add_decoder_None': {'wall time': 0.3221460001441301, 'gpu time': 0.29552000761032104, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 162281.97215600006, 'gpu time': 162283.578125, 'gpu peak': 20.068352, 'gpu energy': 5289.748, 'avg gpu util pct': 0.0, 'cpu dRSS': 273.32608}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 119.37104200001158, 'gpu time': 119.34076690673828, 'gpu peak': 0.39424, 'gpu energy': 6.552, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.131072}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 111170.49940300013, 'gpu time': 111171.5859375, 'gpu peak': 1217.8432, 'gpu energy': 3626.39, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.735552}, 'add_decoder_None': {'wall time': 0.2915340000981814, 'gpu time': 0.2690880000591278, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 9442.415284000163, 'gpu time': 9442.4619140625, 'gpu peak': 20.068352, 'gpu energy': 307.447, 'avg gpu util pct': 0.0, 'cpu dRSS': 273.924096}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 5.930745999876308, 'gpu time': 5.907872200012207, 'gpu peak': 0.39424, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.12288}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 14842.22651999994, 'gpu time': 14842.3408203125, 'gpu peak': 88.226304, 'gpu energy': 484.238, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.775872}, 'add_decoder_None': {'wall time': 0.21925700002611848, 'gpu time': 0.1971839964389801, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 17305.25850799995, 'gpu time': 17305.396484375, 'gpu peak': 111.236608, 'gpu energy': 565.233, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.17376}, 'add_decoder_None': {'wall time': 0.2164820000416512, 'gpu time': 0.19923199713230133, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 148232.79596999998, 'gpu time': 148234.609375, 'gpu peak': 151.835648, 'gpu energy': 4839.605, 'avg gpu util pct': 12.0, 'cpu dRSS': 258.64192}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 164.648016000001, 'gpu time': 164.61708068847656, 'gpu peak': 0.267264, 'gpu energy': 6.57, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.475136}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 61945.17451800004, 'gpu time': 61945.9140625, 'gpu peak': 1461.95456, 'gpu energy': 2026.627, 'avg gpu util pct': 54.0, 'cpu dRSS': 590.1312}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 121.91691499992885, 'gpu time': 121.88460540771484, 'gpu peak': 0.527872, 'gpu energy': 3.33, 'avg gpu util pct': 48.0, 'cpu dRSS': 0.413696}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 56260.44500699981, 'gpu time': 56261.10546875, 'gpu peak': 781.375488, 'gpu energy': 1840.91, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.445888}, 'add_decoder_None': {'wall time': 0.32837100002325315, 'gpu time': 0.3032959997653961, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15797.387958999934, 'gpu time': 15797.54296875, 'gpu peak': 88.226304, 'gpu energy': 514.951, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.841408}, 'add_decoder_None': {'wall time': 0.3041339998617332, 'gpu time': 0.2829760015010834, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 162283.14315299998, 'gpu time': 162284.953125, 'gpu peak': 20.068352, 'gpu energy': 5163.619, 'avg gpu util pct': 2.0, 'cpu dRSS': 272.846848}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 111.91857900007562, 'gpu time': 111.88841247558594, 'gpu peak': 0.39424, 'gpu energy': 3.194, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.12288}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 111103.32661500001, 'gpu time': 111104.546875, 'gpu peak': 1217.8432, 'gpu energy': 3540.368, 'avg gpu util pct': 0.0, 'cpu dRSS': 194.899968}, 'add_decoder_None': {'wall time': 0.2941119998922659, 'gpu time': 0.27427199482917786, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 15584.021097000004, 'gpu time': 15584.1591796875, 'gpu peak': 88.226304, 'gpu energy': 495.181, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.779968}, 'add_decoder_None': {'wall time': 0.3098209999734536, 'gpu time': 0.2879039943218231, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 9072.790091999877, 'gpu time': 9072.859375, 'gpu peak': 20.068352, 'gpu energy': 287.49, 'avg gpu util pct': 0.0, 'cpu dRSS': 274.071552}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 5.989151999983733, 'gpu time': 5.956287860870361, 'gpu peak': 0.39424, 'gpu energy': 0.0, 'avg gpu util pct': 5.0, 'cpu dRSS': 0.12288}}"
+    },
+    {
+        "status": "loaded_momentsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 13894.899506999991, 'gpu time': 13895.0205078125, 'gpu peak': 151.835648, 'gpu energy': 443.828, 'avg gpu util pct': 0.0, 'cpu dRSS': 259.231744}, 'add_decoder_gestureclass_momentsmall_mlp': {'wall time': 61.43670300002668, 'gpu time': 61.405120849609375, 'gpu peak': 0.267264, 'gpu energy': 3.246, 'avg gpu util pct': 12.0, 'cpu dRSS': 0.479232}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 16234.748378999939, 'gpu time': 16234.9013671875, 'gpu peak': 196.742656, 'gpu energy': 517.582, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.323008}, 'add_decoder_None': {'wall time': 0.28206600018165773, 'gpu time': 0.2585600018501282, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 159055.23304099994, 'gpu time': 159056.25, 'gpu peak': 88.226304, 'gpu energy': 4992.78, 'avg gpu util pct': 0.0, 'cpu dRSS': 188.86656}, 'add_decoder_None': {'wall time': 0.32479799995144276, 'gpu time': 0.30105599761009216, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_swinlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 59919.151683000106, 'gpu time': 59919.49609375, 'gpu peak': 781.375488, 'gpu energy': 1882.284, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.57696}, 'add_decoder_None': {'wall time': 0.3059780001422041, 'gpu time': 0.28431999683380127, 'gpu peak': 0.061952, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 86865.54702099989, 'gpu time': 86866.0703125, 'gpu peak': 1217.8432, 'gpu energy': 2728.787, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.469312}, 'add_decoder_None': {'wall time': 0.2820340000653232, 'gpu time': 0.2619200050830841, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 162227.12472499994, 'gpu time': 162227.78125, 'gpu peak': 20.068352, 'gpu energy': 5340.592, 'avg gpu util pct': 3.0, 'cpu dRSS': 273.362944}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 142.3762169999918, 'gpu time': 142.3446044921875, 'gpu peak': 0.26368, 'gpu energy': 6.64, 'avg gpu util pct': 2.0, 'cpu dRSS': 0.028672}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 10210.846681999898, 'gpu time': 10210.8544921875, 'gpu peak': 20.068352, 'gpu energy': 339.532, 'avg gpu util pct': 0.0, 'cpu dRSS': 274.030592}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 5.893343000025197, 'gpu time': 5.859327793121338, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 48311.510639999826, 'gpu time': 48311.6796875, 'gpu peak': 1461.95456, 'gpu energy': 1604.821, 'avg gpu util pct': 56.0, 'cpu dRSS': 588.238848}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 61.37364300002446, 'gpu time': 61.321441650390625, 'gpu peak': 0.527872, 'gpu energy': 0.0, 'avg gpu util pct': 56.0, 'cpu dRSS': 0.405504}}"
+    },
+    {
+        "status": "loaded_dinolarge",
+        "logger_summary": "{'load_backbone': {'wall time': 93895.3880900001, 'gpu time': 93895.75, 'gpu peak': 1217.8432, 'gpu energy': 3098.474, 'avg gpu util pct': 0.0, 'cpu dRSS': 195.538944}, 'add_decoder_None': {'wall time': 0.3255620001709758, 'gpu time': 0.30000001192092896, 'gpu peak': 0.004608, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.008192}}"
+    },
+    {
+        "status": "loaded_dinosmall",
+        "logger_summary": "{'load_backbone': {'wall time': 157342.071863, 'gpu time': 157343.21875, 'gpu peak': 88.226304, 'gpu energy': 5073.066, 'avg gpu util pct': 0.0, 'cpu dRSS': 188.981248}, 'add_decoder_None': {'wall time': 0.31291099992358795, 'gpu time': 0.28672000765800476, 'gpu peak': 0.032768, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.02048}}"
+    },
+    {
+        "status": "loaded_dinobase",
+        "logger_summary": "{'load_backbone': {'wall time': 37522.40258000006, 'gpu time': 37522.64453125, 'gpu peak': 347.122688, 'gpu energy': 1203.028, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.639552}, 'add_decoder_None': {'wall time': 0.3075049999097246, 'gpu time': 0.28086400032043457, 'gpu peak': 0.065024, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.024576}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 46296.73924999997, 'gpu time': 46297.0546875, 'gpu peak': 1461.95456, 'gpu energy': 1495.362, 'avg gpu util pct': 54.0, 'cpu dRSS': 587.91936}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 165.53121500010093, 'gpu time': 165.5011444091797, 'gpu peak': 0.527872, 'gpu energy': 6.469, 'avg gpu util pct': 45.0, 'cpu dRSS': 0.397312}}"
+    },
+    {
+        "status": "loaded_dinobase",
+        "logger_summary": "{'load_backbone': {'wall time': 7990.695268999843, 'gpu time': 7990.71875, 'gpu peak': 347.122688, 'gpu energy': 255.863, 'avg gpu util pct': 17.0, 'cpu dRSS': 191.803392}, 'add_decoder_None': {'wall time': 0.25988399988818855, 'gpu time': 0.23747199773788452, 'gpu peak': 0.065024, 'gpu energy': 3.338, 'avg gpu util pct': 17.0, 'cpu dRSS': 0.004096}}"
+    },
+    {
+        "status": "loaded_papageip",
+        "logger_summary": "{'load_backbone': {'wall time': 34235.86010999998, 'gpu time': 34236.0859375, 'gpu peak': 20.068352, 'gpu energy': 1107.476, 'avg gpu util pct': 1.0, 'cpu dRSS': 273.874944}, 'add_decoder_sysbp_papageip_mlp': {'wall time': 60.521640000160914, 'gpu time': 60.49091339111328, 'gpu peak': 0.26368, 'gpu energy': 3.287, 'avg gpu util pct': 4.0, 'cpu dRSS': 0.028672}}"
+    },
+    {
+        "status": "loaded_papageissvri",
+        "logger_summary": "{'load_backbone': {'wall time': 9330.58598499997, 'gpu time': 9330.6240234375, 'gpu peak': 20.068352, 'gpu energy': 298.774, 'avg gpu util pct': 1.0, 'cpu dRSS': 273.948672}, 'add_decoder_etth1fore_papageissvri_mlp': {'wall time': 63.17993299990121, 'gpu time': 63.14796829223633, 'gpu peak': 0.39424, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.126976}}"
+    },
+    {
+        "status": "loaded_swintiny",
+        "logger_summary": "{'load_backbone': {'wall time': 15914.46320099999, 'gpu time': 15914.56640625, 'gpu peak': 111.236608, 'gpu energy': 508.362, 'avg gpu util pct': 0.0, 'cpu dRSS': 189.308928}, 'add_decoder_None': {'wall time': 0.3070029999889812, 'gpu time': 0.2834559977054596, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.0}}"
+    },
+    {
+        "status": "loaded_papageis",
+        "logger_summary": "{'load_backbone': {'wall time': 162499.13424100008, 'gpu time': 162500.734375, 'gpu peak': 23.242752, 'gpu energy': 5359.831, 'avg gpu util pct': 3.0, 'cpu dRSS': 263.815168}, 'add_decoder_diasbp_papageis_mlp': {'wall time': 124.55329599993092, 'gpu time': 124.52339172363281, 'gpu peak': 0.26368, 'gpu energy': 3.311, 'avg gpu util pct': 2.0, 'cpu dRSS': -3.776512}}"
+    },
+    {
+        "status": "loaded_dinobase",
+        "logger_summary": "{'load_backbone': {'wall time': 40716.918585999905, 'gpu time': 40717.29296875, 'gpu peak': 347.122688, 'gpu energy': 1345.032, 'avg gpu util pct': 0.0, 'cpu dRSS': 191.975424}, 'add_decoder_None': {'wall time': 0.22665499977847503, 'gpu time': 0.20851199328899384, 'gpu peak': 0.065024, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.016384}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 45548.451417000026, 'gpu time': 45548.8671875, 'gpu peak': 1461.95456, 'gpu energy': 1491.999, 'avg gpu util pct': 57.0, 'cpu dRSS': 589.938688}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 70.4081590001806, 'gpu time': 70.3846435546875, 'gpu peak': 0.527872, 'gpu energy': 3.338, 'avg gpu util pct': 57.0, 'cpu dRSS': 0.397312}}"
+    },
+    {
+        "status": "loaded_momentlarge",
+        "logger_summary": "{'load_backbone': {'wall time': 12678.96025899995, 'gpu time': 12679.0478515625, 'gpu peak': 1461.95456, 'gpu energy': 417.334, 'avg gpu util pct': 58.0, 'cpu dRSS': 588.046336}, 'add_decoder_ecgclass_momentlarge_mlp': {'wall time': 6.034661999819946, 'gpu time': 6.013728141784668, 'gpu peak': 0.527872, 'gpu energy': 0.0, 'avg gpu util pct': 58.0, 'cpu dRSS': 0.405504}}"
+    },
+    {
+        "status": "loaded_papageis",
+        "logger_summary": "{'load_backbone': {'wall time': 8394.785445999787, 'gpu time': 8394.837890625, 'gpu peak': 23.242752, 'gpu energy': 272.854, 'avg gpu util pct': 0.0, 'cpu dRSS': 261.341184}, 'add_decoder_diasbp_papageis_mlp': {'wall time': 5.359614999861151, 'gpu time': 5.335423946380615, 'gpu peak': 0.26368, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.024576}}"
+    },
+    {
+        "status": "loaded_swinsmall",
+        "logger_summary": "{'load_backbone': {'wall time': 16772.817954999937, 'gpu time': 16772.947265625, 'gpu peak': 196.742656, 'gpu energy': 552.03, 'avg gpu util pct': 0.0, 'cpu dRSS': 193.380352}, 'add_decoder_None': {'wall time': 0.25441099978706916, 'gpu time': 0.234047994017601, 'gpu peak': 0.031232, 'gpu energy': 0.0, 'avg gpu util pct': 0.0, 'cpu dRSS': 0.004096}}"
+    }
+]

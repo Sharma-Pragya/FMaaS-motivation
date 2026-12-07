@@ -27,7 +27,7 @@ import os
 import statistics
 import time
 from collections import defaultdict
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 from torch.utils.data import DataLoader
@@ -284,9 +284,11 @@ class TraceRunner:
     """
 
     def __init__(self, live_plan: dict, trace: list, output_dir: str,
-                 pretrace_warmup_secs: float = 0.0, warmup_burst_secs: float = 0.0):
+                 pretrace_warmup_secs: float = 0.0, warmup_burst_secs: float = 0.0,
+                 warmup_max_batch: int = 0):
         self.live_plan = live_plan
         self.output_dir = output_dir
+        self._warmup_max_batch = int(warmup_max_batch)
         self._pretrace_warmup_secs = max(0.0, float(pretrace_warmup_secs))
         self._warmup_burst_secs    = max(0.0, float(warmup_burst_secs))
 
@@ -471,6 +473,54 @@ class TraceRunner:
         await asyncio.gather(*[_slot_loop(k) for k in self._stub_cache], return_exceptions=True)
         print(f"[TraceRunner] Burst warmup done ({total_reqs} requests sent).")
 
+    # ── batch-size warmup ─────────────────────────────────────────────────
+
+    async def _run_batch_size_warmup(self):
+        """Run every batch size 1.._warmup_max_batch once on every device.
+
+        cudnn.benchmark autotunes each new input shape on first sight, which
+        costs 0.5-2 s on a small TPC partition. A closed-loop warmup only ever
+        produces batch 1, so without this the first batch of each larger size
+        lands inside the timed trace. Per size b: one request to occupy the
+        device, then b at once, so those b queue behind it and run as one batch.
+        Tasks sharing a device take turns inside each batch.
+        """
+        max_b = self._warmup_max_batch
+        if max_b <= 1:
+            return
+        by_dev: Dict[str, list] = {}
+        for key in self._stub_cache:
+            by_dev.setdefault(key[1], []).append(key)
+
+        def _copy(key, rid):
+            p = type(self._proto_cache[key])()
+            p.CopyFrom(self._proto_cache[key])
+            p.req_id = rid
+            return p
+
+        async def _one(key, rid):
+            try:
+                await self._stub_cache[key].Infer(_copy(key, rid))
+            except Exception:
+                pass
+
+        async def _device(keys):
+            rid = -3_000_000 - 100_000 * list(by_dev).index(keys[0][1])
+            for b in range(1, max_b + 1):
+                blocker = asyncio.ensure_future(_one(keys[0], rid))
+                rid -= 1
+                await asyncio.sleep(0)   # let the blocker reach the device first
+                jobs = []
+                for i in range(b):
+                    jobs.append(_one(keys[i % len(keys)], rid))
+                    rid -= 1
+                await asyncio.gather(blocker, *jobs)
+
+        print(f"[TraceRunner] Batch-size warmup 1..{max_b} on {len(by_dev)} device(s) ...")
+        t0 = time.time()
+        await asyncio.gather(*[_device(k) for k in by_dev.values()])
+        print(f"[TraceRunner] Batch-size warmup done in {time.time() - t0:.1f}s.")
+
     # ── warmup ────────────────────────────────────────────────────────────
 
     async def warmup(self):
@@ -551,6 +601,7 @@ class TraceRunner:
             await asyncio.gather(*warmup_jobs, return_exceptions=True)
             print("[TraceRunner] Model warmup complete.")
 
+        await self._run_batch_size_warmup()
         await self._run_burst_warmup()
 
     # ── run ───────────────────────────────────────────────────────────────

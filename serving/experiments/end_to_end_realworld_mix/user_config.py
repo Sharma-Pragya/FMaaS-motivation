@@ -7,22 +7,22 @@ across regimes instead of a single regime. Define each scenario in
 """
 
 devices = {
-    'device1': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.40.38',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device2': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.34.115', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device3': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.39.15',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device4': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.46.11',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device5': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.35.65',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device6': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.32.69',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device7': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.34.179', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device8': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.36.225', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device9': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.44.130',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device10': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.33.84', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device11': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.35.104',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device12': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.43.153',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device13': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.47.61',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device14': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.39.252',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device15': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.36.14', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
-    'device16': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.34.252', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device1': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.47.203',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device2': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.32.138', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device3': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.38.27',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device4': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.33.90',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device5': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.46.139',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device6': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.42.138',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device7': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.41.139', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device8': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.35.157', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device9': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.32.167',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device10': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.34.37', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device11': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.35.150',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device12': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.40.85',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device13': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.40.127',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device14': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.44.91',  'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device15': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.34.181', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
+    'device16': {'type': 'TESLA T4', 'mem': 15360, 'ip': '172.31.35.73', 'site_manager': 'site1', 'cuda': 'cuda:0', 'tpcs': 20},
 }
 
 tasks = {
@@ -142,6 +142,9 @@ experiment = {
     # Closed-loop burst on every (task, device) before the trace starts, to
     # heat GPU clocks and caches; sharing_benefit runs the same 15 s.
     'warmup_burst_secs':     15.0,
+    # Run every batch size 1..max_batch_size once per device before the trace,
+    # so cudnn.benchmark autotuning of each new shape happens outside it.
+    'warmup_batch_sizes':    True,
     'max_model_len':         256,
     'batch_mode':            'fixedpoint',
 
@@ -156,6 +159,18 @@ experiment = {
     # That is useful for showing consolidation/fit, but it tends to hide the
     # runtime latency win because the expensive models see only low RPS.
     'mapping_policy':        'latency_benefit',
+
+    # TPC-aware placement (plans 'fmvisor' and 'sp', planner/schedulers/tpc_place.py).
+    # tpc_profile: None = planner/profiler/combined_metrics_t4_tpc_bs_sweep.csv;
+    # also BFQ's cost profile. A deployment's k_min is the fewest TPCs whose
+    # profiled capacity, with batches finishing within its tasks' latency
+    # target (tpc_slo_aware), carries its rate at <= tpc_util_cap.
+    # proc_overhead_mb: GPU memory charged per process (CUDA context);
+    # unmeasured, so 0.
+    'tpc_profile':           None,
+    'tpc_util_cap':          0.8,
+    'tpc_slo_aware':         True,
+    'proc_overhead_mb':      0.0,
 }
 
 timeline = {
@@ -165,29 +180,51 @@ timeline = {
 
 # Placement plans built by deployments/generate.py: one {plan}.json and
 # {plan}_slots.json per entry. These are not what run.py runs: see `arms`.
-conditions = ['fmaas','no_sharing']
+#   fmvisor  planner/schedulers/tpc_place.py, share=True: Max-Share, worst-fit,
+#            deployments sized in TPCs (k_min) from the TPC x batch-size
+#            profile; backbones that share a GPU get disjoint TPC ranges.
+#   sp       the same placer, share=False: one deployment per task, every
+#            GPU's deployments in disjoint TPC ranges.
+#   fmaas / no_sharing: the older util-based placements (fmaas_place /
+#            clipper_place); no arm runs them now.
+# Rebuild only these plans for the existing scenarios (same owners/trace):
+#   python -m experiments.end_to_end_realworld_mix.deployments.generate --plans-only fmvisor,sp
+conditions = ['fmvisor', 'sp']
 
 # Serving arms (run.py --condition). Each arm runs one placement plan from
 # `conditions` and forces these device-server settings onto every deployment
-# in it, as the arms of sharing_benefit/tpc/run.sh are set:
+# in it, as the arms of sharing_benefit/tpc/run.sh are set. TPC partitions
+# come from the plan, so arms on the same plan get the same ones.
 #   shared   one process per backbone with all its tasks inside, FIFO,
 #            each task's head on its own thread + CUDA stream.
 #   fmvisor  one backbone process, each task's decoder in its own process
-#            (own CUDA context), STFQ. Process mode ignores worker_mode and
-#            staging; they are set as sharing_benefit sets them.
-# Both run the FMaaS placement, so they differ only in the server settings.
+#            (own CUDA context), BFQ charged with the profiled batch cost at
+#            the deployment's TPC count, weights proportional to each task's
+#            provisioned rate (bfq_weights='rate'), as fair_share/tsfm runs it.
+#            Process mode ignores worker_mode and staging.
+#   sp       one server per task on its own TPC range, FIFO; one task per
+#            server has no other head to overlap, so inline.
+# shared and fmvisor run the same placement and differ only in the server.
 arms = {
     'shared': {
-        'plan':             'fmaas',
+        'plan':             'fmvisor',
         'isolation_mode':   'shared',
         'scheduler_policy': 'fifo',
         'worker_mode':      'threaded',
         'staging':          'gpu',
     },
     'fmvisor': {
-        'plan':             'fmaas',
+        'plan':             'fmvisor',
         'isolation_mode':   'process',
-        'scheduler_policy': 'stfq',
+        'scheduler_policy': 'bfq',
+        'worker_mode':      'inline',
+        'staging':          'gpu',
+        'bfq_weights':      'rate',
+    },
+    'sp': {
+        'plan':             'sp',
+        'isolation_mode':   'shared',
+        'scheduler_policy': 'fifo',
         'worker_mode':      'inline',
         'staging':          'gpu',
     },

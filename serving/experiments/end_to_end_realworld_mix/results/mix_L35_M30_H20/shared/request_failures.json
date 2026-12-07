@@ -1,0 +1,432 @@
+{
+  "sent": 260122,
+  "ok": 260122,
+  "failed": 0,
+  "per_task": {
+    "diasbp": {
+      "sent": 120,
+      "ok": 120,
+      "failed": 0
+    },
+    "diasbp__app1": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "diasbp__app2": {
+      "sent": 140,
+      "ok": 140,
+      "failed": 0
+    },
+    "diasbp__app3": {
+      "sent": 7168,
+      "ok": 7168,
+      "failed": 0
+    },
+    "ecgclass": {
+      "sent": 1069,
+      "ok": 1069,
+      "failed": 0
+    },
+    "ecgclass__app1": {
+      "sent": 1174,
+      "ok": 1174,
+      "failed": 0
+    },
+    "ecgclass__app2": {
+      "sent": 1169,
+      "ok": 1169,
+      "failed": 0
+    },
+    "ecgclass__app3": {
+      "sent": 1078,
+      "ok": 1078,
+      "failed": 0
+    },
+    "ecgclass__app4": {
+      "sent": 2052,
+      "ok": 2052,
+      "failed": 0
+    },
+    "ecgclass__app5": {
+      "sent": 2710,
+      "ok": 2710,
+      "failed": 0
+    },
+    "ecgclass__app6": {
+      "sent": 1484,
+      "ok": 1484,
+      "failed": 0
+    },
+    "ecgclass__app7": {
+      "sent": 639,
+      "ok": 639,
+      "failed": 0
+    },
+    "etth1fore": {
+      "sent": 600,
+      "ok": 600,
+      "failed": 0
+    },
+    "etth1fore__app1": {
+      "sent": 600,
+      "ok": 600,
+      "failed": 0
+    },
+    "etth1fore__app2": {
+      "sent": 240,
+      "ok": 240,
+      "failed": 0
+    },
+    "etth1fore__app3": {
+      "sent": 240,
+      "ok": 240,
+      "failed": 0
+    },
+    "etth1fore__app4": {
+      "sent": 14889,
+      "ok": 14889,
+      "failed": 0
+    },
+    "etth1fore__app5": {
+      "sent": 6653,
+      "ok": 6653,
+      "failed": 0
+    },
+    "etth1fore__app6": {
+      "sent": 8736,
+      "ok": 8736,
+      "failed": 0
+    },
+    "etth1fore__app7": {
+      "sent": 9398,
+      "ok": 9398,
+      "failed": 0
+    },
+    "eurosatclass": {
+      "sent": 1200,
+      "ok": 1200,
+      "failed": 0
+    },
+    "eurosatclass__app1": {
+      "sent": 3007,
+      "ok": 3007,
+      "failed": 0
+    },
+    "eurosatclass__app2": {
+      "sent": 602,
+      "ok": 602,
+      "failed": 0
+    },
+    "eurosatclass__app3": {
+      "sent": 4758,
+      "ok": 4758,
+      "failed": 0
+    },
+    "eurosatclass__app4": {
+      "sent": 2334,
+      "ok": 2334,
+      "failed": 0
+    },
+    "eurosatclass__app5": {
+      "sent": 1223,
+      "ok": 1223,
+      "failed": 0
+    },
+    "eurosatclass__app6": {
+      "sent": 1220,
+      "ok": 1220,
+      "failed": 0
+    },
+    "eurosatclass__app7": {
+      "sent": 1397,
+      "ok": 1397,
+      "failed": 0
+    },
+    "eurosatclass__app8": {
+      "sent": 996,
+      "ok": 996,
+      "failed": 0
+    },
+    "gestureclass": {
+      "sent": 360,
+      "ok": 360,
+      "failed": 0
+    },
+    "gestureclass__app1": {
+      "sent": 300,
+      "ok": 300,
+      "failed": 0
+    },
+    "gestureclass__app2": {
+      "sent": 220,
+      "ok": 220,
+      "failed": 0
+    },
+    "gestureclass__app3": {
+      "sent": 160,
+      "ok": 160,
+      "failed": 0
+    },
+    "gestureclass__app4": {
+      "sent": 9414,
+      "ok": 9414,
+      "failed": 0
+    },
+    "gestureclass__app5": {
+      "sent": 9328,
+      "ok": 9328,
+      "failed": 0
+    },
+    "gestureclass__app6": {
+      "sent": 11714,
+      "ok": 11714,
+      "failed": 0
+    },
+    "heartrate": {
+      "sent": 639,
+      "ok": 639,
+      "failed": 0
+    },
+    "heartrate__app1": {
+      "sent": 992,
+      "ok": 992,
+      "failed": 0
+    },
+    "imgclass10": {
+      "sent": 140,
+      "ok": 140,
+      "failed": 0
+    },
+    "imgclass10__app1": {
+      "sent": 120,
+      "ok": 120,
+      "failed": 0
+    },
+    "imgclass10__app10": {
+      "sent": 120,
+      "ok": 120,
+      "failed": 0
+    },
+    "imgclass10__app11": {
+      "sent": 160,
+      "ok": 160,
+      "failed": 0
+    },
+    "imgclass10__app12": {
+      "sent": 13733,
+      "ok": 13733,
+      "failed": 0
+    },
+    "imgclass10__app2": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "imgclass10__app3": {
+      "sent": 240,
+      "ok": 240,
+      "failed": 0
+    },
+    "imgclass10__app4": {
+      "sent": 360,
+      "ok": 360,
+      "failed": 0
+    },
+    "imgclass10__app5": {
+      "sent": 370,
+      "ok": 370,
+      "failed": 0
+    },
+    "imgclass10__app6": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "imgclass10__app7": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "imgclass10__app8": {
+      "sent": 100,
+      "ok": 100,
+      "failed": 0
+    },
+    "imgclass10__app9": {
+      "sent": 120,
+      "ok": 120,
+      "failed": 0
+    },
+    "nyudepth": {
+      "sent": 720,
+      "ok": 720,
+      "failed": 0
+    },
+    "nyudepth__app1": {
+      "sent": 691,
+      "ok": 691,
+      "failed": 0
+    },
+    "nyudepth__app2": {
+      "sent": 3694,
+      "ok": 3694,
+      "failed": 0
+    },
+    "nyudepth__app3": {
+      "sent": 603,
+      "ok": 603,
+      "failed": 0
+    },
+    "nyudepth__app4": {
+      "sent": 1984,
+      "ok": 1984,
+      "failed": 0
+    },
+    "nyudepth__app5": {
+      "sent": 4490,
+      "ok": 4490,
+      "failed": 0
+    },
+    "nyudepth__app6": {
+      "sent": 866,
+      "ok": 866,
+      "failed": 0
+    },
+    "sysbp": {
+      "sent": 220,
+      "ok": 220,
+      "failed": 0
+    },
+    "sysbp__app1": {
+      "sent": 370,
+      "ok": 370,
+      "failed": 0
+    },
+    "sysbp__app2": {
+      "sent": 150,
+      "ok": 150,
+      "failed": 0
+    },
+    "sysbp__app3": {
+      "sent": 6366,
+      "ok": 6366,
+      "failed": 0
+    },
+    "sysbp__app4": {
+      "sent": 6658,
+      "ok": 6658,
+      "failed": 0
+    },
+    "sysbp__app5": {
+      "sent": 7648,
+      "ok": 7648,
+      "failed": 0
+    },
+    "sysbp__app6": {
+      "sent": 14077,
+      "ok": 14077,
+      "failed": 0
+    },
+    "sysbp__app7": {
+      "sent": 12296,
+      "ok": 12296,
+      "failed": 0
+    },
+    "sysbp__app8": {
+      "sent": 14358,
+      "ok": 14358,
+      "failed": 0
+    },
+    "vocseg": {
+      "sent": 600,
+      "ok": 600,
+      "failed": 0
+    },
+    "vocseg__app1": {
+      "sent": 600,
+      "ok": 600,
+      "failed": 0
+    },
+    "vocseg__app10": {
+      "sent": 610,
+      "ok": 610,
+      "failed": 0
+    },
+    "vocseg__app11": {
+      "sent": 3001,
+      "ok": 3001,
+      "failed": 0
+    },
+    "vocseg__app12": {
+      "sent": 3422,
+      "ok": 3422,
+      "failed": 0
+    },
+    "vocseg__app13": {
+      "sent": 6822,
+      "ok": 6822,
+      "failed": 0
+    },
+    "vocseg__app14": {
+      "sent": 9907,
+      "ok": 9907,
+      "failed": 0
+    },
+    "vocseg__app15": {
+      "sent": 16453,
+      "ok": 16453,
+      "failed": 0
+    },
+    "vocseg__app16": {
+      "sent": 7534,
+      "ok": 7534,
+      "failed": 0
+    },
+    "vocseg__app17": {
+      "sent": 7996,
+      "ok": 7996,
+      "failed": 0
+    },
+    "vocseg__app2": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "vocseg__app3": {
+      "sent": 80,
+      "ok": 80,
+      "failed": 0
+    },
+    "vocseg__app4": {
+      "sent": 120,
+      "ok": 120,
+      "failed": 0
+    },
+    "vocseg__app5": {
+      "sent": 240,
+      "ok": 240,
+      "failed": 0
+    },
+    "vocseg__app6": {
+      "sent": 260,
+      "ok": 260,
+      "failed": 0
+    },
+    "vocseg__app7": {
+      "sent": 190,
+      "ok": 190,
+      "failed": 0
+    },
+    "vocseg__app8": {
+      "sent": 600,
+      "ok": 600,
+      "failed": 0
+    },
+    "vocseg__app9": {
+      "sent": 610,
+      "ok": 610,
+      "failed": 0
+    }
+  }
+}

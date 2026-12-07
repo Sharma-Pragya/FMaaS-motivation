@@ -1,0 +1,158 @@
+{
+  "devices": {
+    "172.31.32.138:8000": {
+      "request_count": 41356,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 1.5335794008957693,
+      "avg_backend_exec_ms": 9.262664294563395,
+      "avg_backend_to_client_return_ms": 3.1985267297778144,
+      "avg_end_to_end_ms": 13.994770425236979,
+      "avg_backend_start_to_start_ms": 14.50837019089127,
+      "avg_backend_idle_gap_ms": 6.81361992404418,
+      "backend_overlap_pairs": 22061
+    },
+    "172.31.47.203:8000": {
+      "request_count": 51482,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 1.0653926259103037,
+      "avg_backend_exec_ms": 15.863831094833925,
+      "avg_backend_to_client_return_ms": 11.608605613418034,
+      "avg_end_to_end_ms": 28.53782933416226,
+      "avg_backend_start_to_start_ms": 11.654815289253644,
+      "avg_backend_idle_gap_ms": 3.0256062523171687,
+      "backend_overlap_pairs": 39168
+    },
+    "172.31.38.27:8000": {
+      "request_count": 62143,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 0.4978704549964593,
+      "avg_backend_exec_ms": 10.464602855854682,
+      "avg_backend_to_client_return_ms": 5.554035614104769,
+      "avg_end_to_end_ms": 16.51650892495591,
+      "avg_backend_start_to_start_ms": 9.655091849328285,
+      "avg_backend_idle_gap_ms": 2.6236118345993273,
+      "backend_overlap_pairs": 45740
+    },
+    "172.31.42.138:8000": {
+      "request_count": 7508,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 0.9615730909064023,
+      "avg_backend_exec_ms": 11.787780466775788,
+      "avg_backend_to_client_return_ms": 2.622315079592998,
+      "avg_end_to_end_ms": 15.371668637275187,
+      "avg_backend_start_to_start_ms": 79.87445957320531,
+      "avg_backend_idle_gap_ms": 68.3174752928659,
+      "backend_overlap_pairs": 1105
+    },
+    "172.31.46.139:8000": {
+      "request_count": 31496,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 2.0941215434109526,
+      "avg_backend_exec_ms": 12.228639970008631,
+      "avg_backend_to_client_return_ms": 3.936145332582051,
+      "avg_end_to_end_ms": 18.258906846001633,
+      "avg_backend_start_to_start_ms": 19.049320616103635,
+      "avg_backend_idle_gap_ms": 9.060896614427168,
+      "backend_overlap_pairs": 17053
+    },
+    "172.31.33.90:8000": {
+      "request_count": 14763,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 2.9185858310936412,
+      "avg_backend_exec_ms": 16.37320598273357,
+      "avg_backend_to_client_return_ms": 4.409539330532935,
+      "avg_end_to_end_ms": 23.701331144360147,
+      "avg_backend_start_to_start_ms": 40.643294011653396,
+      "avg_backend_idle_gap_ms": 25.75506041195638,
+      "backend_overlap_pairs": 5656
+    },
+    "172.31.41.139:8000": {
+      "request_count": 13515,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 5.426910053215069,
+      "avg_backend_exec_ms": 44.89544275024843,
+      "avg_backend_to_client_return_ms": 11.948347656187904,
+      "avg_end_to_end_ms": 62.2707004596514,
+      "avg_backend_start_to_start_ms": 44.396578533437385,
+      "avg_backend_idle_gap_ms": 15.690757781245113,
+      "backend_overlap_pairs": 8782
+    },
+    "172.31.34.37:8000": {
+      "request_count": 11375,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 5.3230577405992445,
+      "avg_backend_exec_ms": 26.72042943095113,
+      "avg_backend_to_client_return_ms": 3.275049859350854,
+      "avg_end_to_end_ms": 35.318537030901226,
+      "avg_backend_start_to_start_ms": 52.746369525546534,
+      "avg_backend_idle_gap_ms": 29.417396807515477,
+      "backend_overlap_pairs": 5071
+    },
+    "172.31.44.91:8000": {
+      "request_count": 940,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 0.9671320306493881,
+      "avg_backend_exec_ms": 29.75491133142025,
+      "avg_backend_to_client_return_ms": 4.3443456609198385,
+      "avg_end_to_end_ms": 35.066389022989476,
+      "avg_backend_start_to_start_ms": 638.6186368168353,
+      "avg_backend_idle_gap_ms": 609.0287245627536,
+      "backend_overlap_pairs": 50
+    },
+    "172.31.35.157:8000": {
+      "request_count": 8184,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 11.870866675996828,
+      "avg_backend_exec_ms": 95.25171394222293,
+      "avg_backend_to_client_return_ms": 27.21387386788138,
+      "avg_end_to_end_ms": 134.33645448610113,
+      "avg_backend_start_to_start_ms": 73.31110853358118,
+      "avg_backend_idle_gap_ms": 21.98125388676768,
+      "backend_overlap_pairs": 5756
+    },
+    "172.31.40.127:8000": {
+      "request_count": 1631,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 0.4365143053813773,
+      "avg_backend_exec_ms": 14.39578441079594,
+      "avg_backend_to_client_return_ms": 2.617195732823038,
+      "avg_end_to_end_ms": 17.449494449000355,
+      "avg_backend_start_to_start_ms": 367.8578811189148,
+      "avg_backend_idle_gap_ms": 353.51276266062916,
+      "backend_overlap_pairs": 67
+    },
+    "172.31.32.167:8000": {
+      "request_count": 7643,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 1.8273574058475817,
+      "avg_backend_exec_ms": 17.752736615803983,
+      "avg_backend_to_client_return_ms": 6.867781712343505,
+      "avg_end_to_end_ms": 26.44787573399507,
+      "avg_backend_start_to_start_ms": 78.49600258312809,
+      "avg_backend_idle_gap_ms": 61.69346910095814,
+      "backend_overlap_pairs": 1679
+    },
+    "172.31.40.85:8000": {
+      "request_count": 3222,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 2.8303324399269716,
+      "avg_backend_exec_ms": 30.489938589151716,
+      "avg_backend_to_client_return_ms": 4.304574928544161,
+      "avg_end_to_end_ms": 37.624845957622846,
+      "avg_backend_start_to_start_ms": 186.23308556600225,
+      "avg_backend_idle_gap_ms": 156.2293208707604,
+      "backend_overlap_pairs": 550
+    },
+    "172.31.35.150:8000": {
+      "request_count": 4864,
+      "avg_client_prep_ms": 0.0,
+      "avg_client_submit_to_backend_start_ms": 12.612959860186828,
+      "avg_backend_exec_ms": 63.32042391755079,
+      "avg_backend_to_client_return_ms": 7.5020167584482,
+      "avg_end_to_end_ms": 83.43540053618581,
+      "avg_backend_start_to_start_ms": 123.34815053176958,
+      "avg_backend_idle_gap_ms": 71.10466453094138,
+      "backend_overlap_pairs": 2089
+    }
+  }
+}
