@@ -4,6 +4,12 @@
 Two panels, each with grouped bars (token fairness, GPU-time fairness) per
 policy. Matches the style of plots_combined.py / fairshare_policies.pdf.
 
+Each arm is scored over --window (default 60-120 s after its first engine
+step), the period in which both tenants compete, as fair_share/tsfm scores
+its phase 2. A step log that holds several runs (a rerun appends to it) is
+read from its last run only. Alone throughput (the GPU-time normaliser) is
+the alone runs' steady state, engine full.
+
 Usage (from serving/):
     python experiments/fair_share/llm_real/plot_fairness_comparison.py \
         --plain experiments/fair_share/llm_real/rtxpro4500/plain \
@@ -73,6 +79,34 @@ def load_step_log(path: Path, skip_s=20.0, tail_s=10.0):
     return [r for r in rows if t0 <= r["t"] <= t1]
 
 
+def last_run(rows: list) -> list:
+    """A rerun appends to the step log: keep the rows after the last time
+    the clock goes backwards (the latest run)."""
+    start = 0
+    for k in range(1, len(rows)):
+        if rows[k]["t"] < rows[k - 1]["t"]:
+            start = k
+    return rows[start:]
+
+
+def load_window(path: Path, lo_s: float, hi_s: float) -> list:
+    """Rows of the latest run in [lo_s, hi_s] s after its first step."""
+    rows = []
+    with path.open() as f:
+        for line in f:
+            line = line.strip()
+            if line:
+                try:
+                    rows.append(json.loads(line))
+                except json.JSONDecodeError:
+                    pass
+    rows = last_run(rows)
+    if not rows:
+        return []
+    t0 = rows[0]["t"]
+    return [r for r in rows if t0 + lo_s <= r["t"] <= t0 + hi_s]
+
+
 def alone_tps(case_dir: Path) -> dict:
     out = {}
     for task, label in [(A, "alone_qwenA"), (B, "alone_qwenB")]:
@@ -89,8 +123,8 @@ def alone_tps(case_dir: Path) -> dict:
     return out
 
 
-def arm_tps(step_log: Path) -> dict:
-    rows = load_step_log(step_log)
+def arm_tps(step_log: Path, window: tuple) -> dict:
+    rows = load_window(step_log, *window)
     if len(rows) < 50:
         return {}
     span = rows[-1]["t"] - rows[0]["t"]
@@ -102,7 +136,8 @@ def arm_tps(step_log: Path) -> dict:
     return out
 
 
-def compute_fairness(case_dir: Path, arms: list, seed: str = "seed7") -> list:
+def compute_fairness(case_dir: Path, arms: list, seed: str = "seed7",
+                     window: tuple = (60.0, 120.0)) -> list:
     solo = alone_tps(case_dir)
     if len(solo) < 2:
         print(f"  WARNING: missing alone data in {case_dir}")
@@ -113,7 +148,7 @@ def compute_fairness(case_dir: Path, arms: list, seed: str = "seed7") -> list:
         log = seed_dir / "logs" / f"device_{arm_dir}.steps.jsonl"
         if not log.exists():
             continue
-        tps = arm_tps(log)
+        tps = arm_tps(log, window)
         if len(tps) < 2:
             continue
         # Token fairness (lora_fair_share formula): weighted max-min on raw tok/s
@@ -216,12 +251,15 @@ def main() -> int:
     ap.add_argument("--adapter", type=Path, required=True, help="case dir for adapter_r256")
     ap.add_argument("--seed", default="seed7")
     ap.add_argument("--out", type=Path, default=None, help="output PDF path")
+    ap.add_argument("--window", default="60,120",
+                    help="lo,hi: seconds after an arm's first step to score (both tenants compete)")
     args = ap.parse_args()
+    window = tuple(float(x) for x in args.window.split(","))
 
     print("Loading plain case...")
-    plain = compute_fairness(args.plain.resolve(), ARMS_PLAIN, args.seed)
+    plain = compute_fairness(args.plain.resolve(), ARMS_PLAIN, args.seed, window)
     print("Loading adapter case...")
-    adapter = compute_fairness(args.adapter.resolve(), ARMS_ADAPTER, args.seed)
+    adapter = compute_fairness(args.adapter.resolve(), ARMS_ADAPTER, args.seed, window)
 
     if not plain:
         print("ERROR: no plain data")
