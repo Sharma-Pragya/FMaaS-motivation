@@ -236,6 +236,8 @@ class IsolatedRuntimeApplication:
                 x_dtype=str(image.dtype),
                 question=request.question if request.HasField("question") else "",
                 enqueued_at=time.time(),
+                max_new_tokens=(request.max_new_tokens
+                                if request.HasField("max_new_tokens") else 0),
             ))
             return future
 
