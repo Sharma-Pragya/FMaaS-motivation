@@ -94,6 +94,9 @@ FIG10 = [
 ]
 
 _MODULES: Dict[str, object] = {}
+# Legend names for these combined figures only; the per-backbone plots keep
+# the labels their own plot.py sets.
+LABEL_OVERRIDES = {"no_sharing_tpc": "Partitioned"}
 
 
 def load_module(kind: str):
@@ -105,6 +108,8 @@ def load_module(kind: str):
     spec = importlib.util.spec_from_file_location(f"rtv_{kind}_plot", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    if hasattr(mod, "SERIES_LABELS"):
+        mod.SERIES_LABELS.update(LABEL_OVERRIDES)
     _MODULES[kind] = mod
     return mod
 

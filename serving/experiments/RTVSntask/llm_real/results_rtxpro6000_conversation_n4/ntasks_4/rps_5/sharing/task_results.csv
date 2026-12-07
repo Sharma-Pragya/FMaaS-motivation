@@ -1,0 +1,5 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
+qwenA__app1,sharing,820,4.8235,48416.609,46525.259,84279.219,89524.442,17750.182,17750.182,0.0,0.369,30664.978,0.0,30666.426
+qwenB__app1,sharing,860,5.0588,50252.409,49625.342,84626.988,89646.283,18066.737,18066.737,0.0,0.366,32184.253,0.0,32185.672
+qwenA__app2,sharing,921,5.4176,49496.449,49512.777,84363.343,89148.528,18112.613,18112.613,0.0,0.373,31382.418,0.0,31383.836
+qwenB__app2,sharing,841,4.9471,49221.941,49015.925,84719.003,89813.143,17640.573,17640.573,0.0,0.366,31579.939,0.0,31581.368

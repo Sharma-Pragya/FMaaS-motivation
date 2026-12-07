@@ -1,0 +1,5 @@
+task,condition,n_requests,throughput_rps,avg_latency_ms,p50_latency_ms,p95_latency_ms,p99_latency_ms,avg_server_exec_ms,avg_server_proc_ms,avg_server_swap_ms,avg_server_decoder_ms,avg_queue_wait_plus_rpc_ms,avg_client_pre_rpc_ms,avg_non_server_exec_overhead_ms
+qwenA__app1,fmvisor,820,4.8235,42754.614,43019.4,73619.567,80057.826,17674.984,17674.984,0.0,0.53,25077.915,0.0,25079.63
+qwenB__app1,fmvisor,860,5.0588,50449.86,49982.875,86515.844,91355.349,17612.477,17612.477,0.0,0.551,32835.712,0.0,32837.383
+qwenA__app2,fmvisor,921,5.4176,57739.003,58043.061,94475.888,99574.846,16882.841,16882.841,0.0,0.532,40854.469,0.0,40856.162
+qwenB__app2,fmvisor,841,4.9471,43025.415,42137.754,74751.934,82100.254,17585.281,17585.281,0.0,0.522,25438.495,0.0,25440.133
