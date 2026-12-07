@@ -21,3 +21,7 @@ serving/experiments/end_to_end_realworld/deployments/*/trace.json
 serving/traces/azurefunctions/*.csv
 serving/experiments/lora_cost_attribution/adapters/
 *.safetensors
+
+# Latency CSVs here are 70-75MB (over GitHub's 50MB warning); commit the .csv.gz
+# instead. plot.py reads either. The plain CSV stays on /NFS for tooling.
+serving/experiments/end_to_end_realworld_mix/**/request_latency_results.csv

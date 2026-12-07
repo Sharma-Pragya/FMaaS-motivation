@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -88,14 +89,32 @@ def _label(cond: str) -> str:
     return CONDITION_LABELS.get(cond, cond)
 
 
+LATENCY_CSV = "request_latency_results.csv"
+
+
+def _latency_csv(cdir: Path):
+    """The run's latency CSV, or its .gz: only the gzipped copy is committed
+    (the plain one is over GitHub's 50MB warning limit)."""
+    for p in (cdir / LATENCY_CSV, cdir / (LATENCY_CSV + ".gz")):
+        if p.is_file():
+            return p
+    return None
+
+
+def _open_latency_csv(cdir: Path):
+    p = _latency_csv(cdir)
+    if p.suffix == ".gz":
+        return gzip.open(p, "rt", newline="")
+    return p.open(newline="")
+
+
 def _load_condition(cdir: Path) -> Dict:
-    csv_path = cdir / "request_latency_results.csv"
-    if not csv_path.is_file():
+    if _latency_csv(cdir) is None:
         return {}
     req_time: List[float] = []
     e2e_ms: List[float] = []
     batch_keys: List[Tuple[str, float]] = []
-    with csv_path.open() as f:
+    with _open_latency_csv(cdir) as f:
         reader = csv.DictReader(f)
         for row in reader:
             try:
@@ -428,7 +447,7 @@ def _per_task_mean_latency(cond_data: Dict[str, Dict], mix_dir: Path) -> Dict[st
     out: Dict[str, Dict[str, float]] = {}
     for c in cond_data:
         agg: Dict[str, List[float]] = {}
-        with (mix_dir / c / "request_latency_results.csv").open() as f:
+        with _open_latency_csv(mix_dir / c) as f:
             for row in csv.DictReader(f):
                 try:
                     lat = float(row["end_to_end_latency(ms)"])
@@ -1048,7 +1067,7 @@ def _paper_plots(cond_data: Dict[str, Dict], out_dir: Path) -> None:
 
 def _plot_mix(mix_dir: Path, bin_sec: float) -> None:
     conds = sorted(p.name for p in mix_dir.iterdir()
-                   if p.is_dir() and (p / "request_latency_results.csv").is_file())
+                   if p.is_dir() and _latency_csv(p) is not None)
     if not conds:
         print(f"[plot] {mix_dir.name}: no condition CSVs, skipping")
         return
