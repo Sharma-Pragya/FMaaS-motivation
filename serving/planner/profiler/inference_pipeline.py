@@ -345,7 +345,11 @@ class InferencePipeline:
         async def _drive():
             data_iter = iter(loader)
             latencies_ms, backbone_ms = [], []
-            for req_id in range(n_requests_local):
+            # The first n_warmup requests (config.n_warmup) run but are not
+            # recorded, as in _run_one. The first one also loads the LoRA onto
+            # the GPU (vLLM loads adapters lazily), which would otherwise land
+            # in the mean.
+            for req_id in range(n_warmup + n_requests_local):
                 try:
                     batch = next(data_iter)
                 except StopIteration:
@@ -361,6 +365,8 @@ class InferencePipeline:
                 result = await runtime.infer(
                     req_id, prompt, task=self.task_name, x=x,
                 )
+                if req_id < n_warmup:
+                    continue
                 latencies_ms.append(
                     (result["end_time_ns"] - result["start_time_ns"]) / 1e6)
                 backbone_ms.append(result["proc_time_ns"] / 1e6)
