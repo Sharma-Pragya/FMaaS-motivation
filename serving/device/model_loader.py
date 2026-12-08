@@ -1,5 +1,6 @@
 # device/model_loader.py
 import gc
+import importlib
 import re
 import torch
 
@@ -15,6 +16,40 @@ from device.config import DEVICE, DECODERS, ADAPTERS
 
 
 _SYNTHETIC_APP_RE = re.compile(r"^(?P<base>.+)__app\d+$")
+
+# The module each _build_pipeline branch imports, by backbone-name prefix.
+# load_models imports it before starting the load_backbone timer, so that
+# section times reading the weights and moving them to the device, not the
+# Python import. Keep in sync with _build_pipeline; a name missing here still
+# works, it just imports inside the timer.
+_BACKBONE_MODULES = (
+    ("moment",                  "fmtk.components.backbones.moment"),
+    ("chronos",                 "fmtk.components.backbones.chronos"),
+    ("papagei",                 "fmtk.components.backbones.papagei"),
+    ("dino",                    "fmtk.components.backbones.dinov2"),
+    ("swin",                    "fmtk.components.backbones.swin"),
+    ("mae",                     "fmtk.components.backbones.mae"),
+    ("vgg",                     "fmtk.components.backbones.vgg"),
+    ("resnet",                  "fmtk.components.backbones.resnet"),
+    ("qwen-",                   "fmtk.components.backbones.qwen"),
+    ("qwen2.5-",                "fmtk.components.backbones.qwen_vllm"),
+    ("qwen2-vl-",               "fmtk.components.backbones.qwen2_vl_vllm"),
+    ("phi3-",                   "fmtk.components.backbones.phi3_vllm"),
+    ("phi-3.5-vision-instruct", "fmtk.components.backbones.phi"),
+    ("llama-",                  "fmtk.components.backbones.llama"),
+    ("mistral-",                "fmtk.components.backbones.mistral"),
+)
+
+
+def _import_backbone_module(backbone: str) -> None:
+    """Import the module _build_pipeline will use for this backbone.
+
+    Still lazy: one module, and only in processes that load a backbone
+    (process-isolation task processes never call load_models)."""
+    for prefix, module in _BACKBONE_MODULES:
+        if backbone.startswith(prefix):
+            importlib.import_module(module)
+            return
 
 
 def _resolve_decoder_lookup_task(task: str, base_task: str | None = None) -> str:
@@ -175,6 +210,7 @@ class ModelLoader:
         """
         op_log = self._op_logger()
         print(f"[ModelLoader] Loading backbone: {backbone}")
+        _import_backbone_module(backbone)  # outside the timer
         with op_log.measure("load_backbone", device=self.device):
             self.pipeline = _build_pipeline(backbone, self.device, op_log, model_config=model_config)
         self.backbone_name = backbone
